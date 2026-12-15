@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nihongo study</title>
+<meta name="claude:search" content="A mobile Japanese study app for Minna no Nihongo I and an N5–N4 kanji book. Learn each lesson's vocabulary and grammar, take endless randomly generated quizzes, revise everything up to a chosen lesson, and practise kanji readings, meanings and writing on a tracing pad. Flashcards, quiz drills and a kanji workbook in one page.">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nihongo">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Klee+One:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#131f24);--card:light-dark(#ffffff,#131f24);--ink:light-dark(#4b4b4b,#f1f7fb);--mute:light-dark(#777777,#8fa2ab);--line:light-dark(#e5e5e5,#37464f);--red:light-dark(#58a700,#79d634);--btn:#58cc02;--btnsh:#58a700;--btnink:#ffffff;--blue:light-dark(#1899d6,#49c0f8);--bluesoft:light-dark(#ddf4ff,#1a3442);--blueline:light-dark(#84d8ff,#3f7f9f);--redsoft:light-dark(#d7ffb8,#1e3a12);--head:light-dark(#ffffff,#131f24);--headink:light-dark(#4b4b4b,#f1f7fb);--ok:#58cc02;--oksoft:light-dark(#d7ffb8,#1e3a12);--oktext:light-dark(#58a700,#9be15d);--bad:#ff4b4b;--badsoft:light-dark(#ffdfe0,#3d2024);--badtext:light-dark(#ea2b2b,#ff8a8a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "BIZ UDPGothic",system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+h1,h2,h3{line-height:1.1;margin:0}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+header.top{background:var(--head);color:var(--headink);padding:18px 0 18px;border-bottom:2px solid var(--line)}
+header.top h1{font-size:30px;font-weight:700;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+header.top h1 small{font-size:15px;font-weight:500;opacity:.9}
+header.top p{margin:6px 0 0;opacity:.92}
+.back{background:none;border:0;color:var(--blue);padding:0 0 8px;font-weight:700;min-height:32px}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:2px solid var(--line);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 0 10px;text-decoration:none;color:var(--mute);font-weight:700;font-size:13px}
+nav.tabs a b{font-size:22px;line-height:1;font-family:"Klee One",serif}
+nav.tabs a.on{color:var(--blue)}nav.tabs a.on b{background:var(--bluesoft);border:2px solid var(--blueline);border-radius:10px;padding:2px 10px}
+main{padding:18px 0 30px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.les{background:var(--card);border:2px solid var(--line);border-bottom-width:4px;border-radius:16px;padding:12px 12px 10px;text-align:left;min-height:96px;display:flex;flex-direction:column;gap:4px}
+.les .n{font-size:26px;font-weight:700;color:var(--red);line-height:1}
+.les .t{font-size:14px;color:var(--ink);font-weight:700}
+.les .s{font-size:13px;color:var(--mute);margin-top:auto}
+.bar{height:8px;border-radius:8px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--btn);border-radius:8px}
+.seg{display:flex;gap:6px;background:var(--card);border:2px solid var(--line);border-radius:16px;padding:4px;margin-bottom:16px;position:sticky;top:6px;z-index:3}
+.seg button{flex:1;border:0;background:none;border-radius:9px;padding:10px 4px;font-weight:700;min-height:44px}
+.seg button.on{background:var(--bluesoft);color:var(--blue);box-shadow:inset 0 0 0 2px var(--blueline)}
+.card{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.card h3{font-size:19px;margin-bottom:6px}
+.muted{color:var(--mute)}
+.small{font-size:14px}
+.ex{border-left:4px solid var(--blueline);padding:2px 0 2px 10px;margin:8px 0}
+.ex .jp{font-size:18px}
+ruby rt{font-size:.55em;color:var(--mute)}
+body.nofuri rt{visibility:hidden}
+.vrow{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.8fr) minmax(0,1.4fr);gap:10px;padding:10px 4px;border-bottom:1px solid var(--line);align-items:baseline}
+.vrow .k{font-size:18px;font-weight:700}
+.vrow .j{font-size:17px;color:var(--mute)}
+.vrow .e{font-size:15px}
+body.hideen .vrow .e{color:transparent;background:var(--line);border-radius:6px}
+body.hideen .vrow .e.show{color:inherit;background:none}
+@media(max-width:520px){.vrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.vrow .e{grid-column:1/-1}}
+.btn{border:0;border-radius:16px;background:var(--btn);color:var(--btnink);font-weight:700;padding:12px 18px;min-height:48px;box-shadow:0 4px 0 var(--btnsh);margin-bottom:4px}.btn:active{transform:translateY(4px);box-shadow:none}
+.btn.ghost{background:var(--card);color:var(--blue);border:2px solid var(--line);box-shadow:0 4px 0 var(--line)}
+.btn.wide{width:100%}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.chk{display:flex;gap:8px;align-items:center;min-height:40px}
+.chk input{width:20px;height:20px;accent-color:var(--btn)}
+label.field{display:block;margin:10px 0}
+label.field span{display:block;font-weight:700;margin-bottom:6px}
+input[type=range]{width:100%;accent-color:var(--btn);height:32px}
+select{width:100%;padding:10px;border-radius:12px;border:2px solid var(--line);background:var(--card);font-size:16px}
+.big{font-size:44px;font-weight:700;color:var(--red);line-height:1}
+/* quiz */
+.qtop{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-weight:700}
+.qcard{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:20px 16px}
+.qkind{font-size:13px;color:var(--blue);font-weight:700;margin-bottom:6px}
+.qprompt{font-size:24px;line-height:1.6;margin-bottom:6px;overflow-wrap:anywhere}
+.qprompt.huge{font-size:72px;line-height:1.15;font-family:"Klee One",serif;text-align:center}
+.qsub{color:var(--mute);font-size:15px;margin-bottom:14px}
+.opts{display:grid;gap:8px}
+.opt{text-align:left;border:2px solid var(--line);border-bottom-width:4px;background:var(--card);border-radius:16px;padding:12px 14px;min-height:50px;font-size:18px;overflow-wrap:anywhere}
+.opt.ok{border-color:var(--ok);background:var(--oksoft);color:var(--oktext)}
+.opt.bad{border-color:var(--bad);background:var(--badsoft);color:var(--badtext)}
+.opt:disabled{cursor:default}.opt:disabled:not(.ok):not(.bad){color:var(--ink)}
+.fb{margin-top:12px;padding:12px;border-radius:12px;font-size:15px}
+.fb.ok{background:var(--oksoft);color:var(--oktext);font-weight:700}.fb.bad{background:var(--badsoft);color:var(--badtext)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;min-height:52px;padding:8px;border:2px dashed var(--line);border-radius:12px;margin-bottom:10px}
+.chip{border:2px solid var(--line);border-bottom-width:4px;background:var(--card);border-radius:12px;padding:8px 12px;font-size:18px;min-height:44px}
+.result{text-align:center;padding:10px 0}
+.misslist .card{padding:10px 14px;margin-bottom:8px}
+/* kanji */
+.kgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.kcell{aspect-ratio:1;border:2px solid var(--line);border-bottom-width:4px;background:var(--card);border-radius:12px;font-family:"Klee One",serif;font-size:34px;display:flex;align-items:center;justify-content:center;position:relative}
+.kcell small{position:absolute;top:3px;left:6px;font:11px "BIZ UDPGothic",sans-serif;color:var(--mute)}
+.khead{display:grid;grid-template-columns:120px minmax(0,1fr);gap:16px;align-items:start}
+.kbig{font-family:"Klee One",serif;font-size:96px;line-height:1;text-align:center;border:2px solid var(--ink);border-radius:12px;padding:10px 0;background:var(--card)}
+.rd{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+.rd span{background:var(--redsoft);border-radius:8px;padding:2px 8px;font-size:15px}
+.rd span.on{background:var(--bluesoft);color:var(--blue)}
+table.w{width:100%;border-collapse:collapse;font-size:15px}
+table.w td{padding:7px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+table.w td:first-child{font-size:18px;font-weight:700;white-space:nowrap}
+.pad{position:relative;width:100%;max-width:340px;aspect-ratio:1;margin:0 auto;border:2px solid var(--ink);border-radius:12px;background:var(--card);touch-action:none}
+.pad .ghost{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:"Klee One",serif;font-size:min(260px,70vw);color:var(--line);pointer-events:none;line-height:1}
+.pad canvas{position:absolute;inset:0;width:100%;height:100%}
+.pad:before,.pad:after{content:"";position:absolute;background:none;border:0 dashed var(--line)}
+.pad:before{left:50%;top:0;bottom:0;border-left-width:1px}
+.pad:after{top:50%;left:0;right:0;border-top-width:1px}
+.note{font-size:13px;color:var(--mute)}
+.tag{display:inline-block;font-size:12px;font-weight:700;color:var(--red);border:1px solid var(--red);border-radius:6px;padding:0 6px;margin-left:6px;vertical-align:middle}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+@media(prefers-reduced-motion:no-preference){.opt,.btn,.les{transition:transform .08s}.opt:active,.btn:active,.les:active{transform:scale(.98)}}
+</style>
+</head>
+<body>
+<div id="app"><header class="top"><div class="wrap"><h1>Nihongo study</h1><p>Loading lessons…</p></div></header></div>
+<nav class="tabs">
+ <a href="#learn" id="t-learn"><b>学</b>Learn</a>
+ <a href="#revise" id="t-revise"><b>復</b>Revise</a>
+ <a href="#kanji" id="t-kanji"><b>字</b>Kanji</a>
+</nav>
+<script src="data/grammar.js"></script>
+<script src="data/vocab.js"></script>
+<script src="data/kanji.js"></script>
+<script src="app.js"></script>
+<script>if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(r => r.active && r.active.postMessage("warm")).catch(() => {}));</script>
+</body>
+</html>
