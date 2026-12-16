@@ -3,6 +3,24 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ruby = s => esc(s).replace(/\{([^|{}]+)\|([^{}]+)\}/g, "<ruby>$1<rt>$2</rt></ruby>");
 const plain = s => String(s).replace(/\{([^|{}]+)\|([^{}]+)\}/g, "$1");
+// furigana: put the kana reading over each kanji run of a word (食べます + たべます -> 食[た]べます)
+const KJR = /[一-鿿々〆ヶ]+/g;
+function furi(j, k) {
+  if (!j) return esc(k || "");
+  if (!k || !/[一-鿿々]/.test(j)) return esc(j);
+  const parts = j.split(/([一-鿿々〆ヶ]+)/).filter(x => x !== "");
+  const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  try {
+    const re = new RegExp("^" + parts.map(p => /^[一-鿿々〆ヶ]+$/.test(p) ? "(.+?)" : reEsc(p)).join("") + "$");
+    const m = k.match(re);
+    if (m) {
+      let g = 1;
+      return parts.map(p => /^[一-鿿々〆ヶ]+$/.test(p) ? `<ruby>${esc(p)}<rt>${esc(m[g++])}</rt></ruby>` : esc(p)).join("");
+    }
+  } catch (e) {}
+  return `<ruby>${esc(j)}<rt>${esc(k)}</rt></ruby>`;
+}
+const vfuri = v => furi(v.j, v.k);
 const rnd = n => Math.floor(Math.random() * n);
 const pick = a => a[rnd(a.length)];
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -74,7 +92,7 @@ function conjWrong(stemForm, group, form, right) {
   const ends = { te: ["て", "いて", "いで", "して", "って", "んで"], ta: ["た", "いた", "いだ", "した", "った", "んだ"], nai: ["ない", "かない", "らない", "わない", "さない"], dict: ["る", "く", "う", "ぐ", "む", "す"], nakatta: ["なかった", "かなかった", "らなかった", "わなかった"], tai: ["たい", "りたい", "いたい"] }[form] || [];
   ends.forEach(e => { out.push(base + e); out.push(st + e); });
   for (const g of [1, 2]) if (g !== group) { const x = conj(stemForm, g, form); if (x) out.push(x); }
-  return shuffle(uniq(out.filter(x => x && x !== right && !x.includes("undefined")))).slice(0, 3);
+  return shuffle(uniq(out.filter(x => x && x !== right && !x.includes("undefined") && !/(^|\s)[んっゃゅょ]/.test(x)))).slice(0, 3);
 }
 const FORMS = [
   { f: "te", l: 14, name: "て-form" }, { f: "nai", l: 17, name: "ない-form" }, { f: "dict", l: 18, name: "dictionary form" },
@@ -172,24 +190,40 @@ function vocabQ(v, pool) {
   const types = ["jp2en", "en2jp"]; if (v.j && /[一-鿿]/.test(v.j)) types.push("kanji2kana");
   const t = pick(types), key = "v:" + v.k + "|" + v.e;
   const dist = (f) => shuffle(uniq(shuffle(others).map(f).filter(Boolean))).slice(0, 3);
-  if (t === "jp2en") { const right = v.e; return { kind: "Vocabulary · meaning", prompt: v.j ? v.j : v.k, sub: v.j ? v.k : "", answer: right, options: shuffle([right, ...dist(x => x.e !== right ? x.e : null)]), key }; }
-  if (t === "en2jp") { const right = v.k + (v.j ? "【" + v.j + "】" : ""); return { kind: "Vocabulary · Japanese word", prompt: v.e, sub: "Which word means this?", answer: right, options: shuffle([right, ...dist(x => x.k + (x.j ? "【" + x.j + "】" : ""))]), key }; }
+  if (t === "jp2en") { const right = v.e; return { kind: "Vocabulary · meaning", prompt: vfuri(v), html: true, sub: "", answer: right, options: shuffle([right, ...dist(x => x.e !== right ? x.e : null)]), key }; }
+  if (t === "en2jp") {
+    const lab = x => x.k + (x.j ? "【" + x.j + "】" : ""), oh = {};
+    const opts = shuffle([v, ...shuffle(others).filter((x, i, a) => a.findIndex(y => lab(y) === lab(x)) === i).slice(0, 3)]);
+    opts.forEach(x => oh[lab(x)] = vfuri(x));
+    return { kind: "Vocabulary · Japanese word", prompt: v.e, sub: "Which word means this?", answer: lab(v), options: opts.map(lab), oh, key };
+  }
   const kanjiOthers = others.filter(x => x.j && /[一-鿿]/.test(x.j));
   const right = v.k;
   return { kind: "Vocabulary · reading", prompt: v.j, sub: "How is this read? (" + v.e + ")", answer: right, options: shuffle([right, ...shuffle(uniq(kanjiOthers.map(x => x.k).filter(k => k !== right))).slice(0, 3)]), key };
 }
 function grammarQ(item, l) {
   const [q, a, w, e] = item;
-  return { kind: "Grammar · lesson " + l, prompt: ruby(q).replace("＿＿", '<span style="color:var(--red)">＿＿</span>').replace("＿＿", '<span style="color:var(--red)">＿＿</span>'), html: true, sub: e, answer: plain(a), options: shuffle([plain(a), ...w.map(plain)]), key: "g:" + q };
+  const oh = {}; [a, ...w].forEach(x => oh[plain(x)] = ruby(x));
+  return { kind: "Grammar · lesson " + l, prompt: ruby(q).replace("＿＿", '<span style="color:var(--red)">＿＿</span>').replace("＿＿", '<span style="color:var(--red)">＿＿</span>'), html: true, sub: e, answer: plain(a), options: shuffle([plain(a), ...w.map(plain)]), oh, key: "g:" + q };
 }
 function orderQ(l) {
   const g = gramOf(l); if (!g) return null;
   const exs = g.pts.flatMap(p => p.x).filter(x => /\s/.test(plain(x[0]).trim()) && !/→|…/.test(x[0]));
   if (!exs.length) return null;
   const [jp, en] = pick(exs);
-  const parts = plain(jp).replace(/。$/, "").split(/\s+/).filter(Boolean);
+  const parts = jp.replace(/。$/, "").split(/\s+/).filter(Boolean);  // keep {漢字|かな} so the pieces show furigana
   if (parts.length < 3 || parts.length > 7) return null;
-  return { kind: "Sentence order · lesson " + l, type: "order", prompt: en, sub: "Tap the pieces in the right order.", parts, answer: parts.join(" "), key: "o:" + jp };
+  return { kind: "Sentence order · lesson " + l, type: "order", prompt: en, sub: "Tap the pieces in the right order.", parts, answer: parts.map(plain).join(" "), key: "o:" + jp };
+}
+// furigana for conjugated forms: reuse the kanji readings of the ます-form (来 changes: く/こ/き)
+function formFuri(text, src, kanaSrc) {
+  const m = String(furi(src, kanaSrc)).matchAll(/<ruby>([^<]+)<rt>([^<]+)<\/rt><\/ruby>/g);
+  const map = {}; for (const x of m) map[x[1]] = x[2];
+  return esc(text).replace(KJR, run => {
+    let r = map[run];
+    if (run === "来") r = /来(る|れ)/.test(text) ? "く" : /来(な|よ)/.test(text) ? "こ" : "き";
+    return r ? `<ruby>${run}<rt>${esc(r)}</rt></ruby>` : run;
+  });
 }
 function conjQ(maxL, pool) {
   const verbs = pool.map(verbInfo).filter(Boolean);
@@ -201,7 +235,43 @@ function conjQ(maxL, pool) {
   if (F.mk) { right = F.mk(src); wrong = MASU.filter(x => x !== F).map(x => x.mk(src)).concat([src.replace(/ます$/, "ましょう")]); }
   else { right = conj(src, vi.group, F.f, vi.kuru); if (!right) return null; wrong = conjWrong(src, vi.group, F.f, right); }
   if (!right || wrong.length < 3) return null;
-  return { kind: "Verb forms", prompt: src, sub: "Give the " + F.name + "  ·  " + vi.v.e, answer: right, options: shuffle([right, ...shuffle(wrong).slice(0, 3)]), key: "c:" + vi.kana + F.f, note: "Group " + ["", "I", "II", "III"][vi.group] + " verb" };
+  const options = shuffle([right, ...shuffle(wrong).slice(0, 3)]), oh = {};
+  options.forEach(o => oh[o] = formFuri(o, src, vi.kana));
+  return { kind: "Verb forms", prompt: formFuri(src, src, vi.kana), html: true, sub: "Give the " + F.name + "  ·  " + vi.v.e, answer: right, options, oh, key: "c:" + vi.kana + F.f, note: "Group " + ["", "I", "II", "III"][vi.group] + " verb", explain: F.mk ? "" : ruleText(vi, src, F.f) };
+}
+// short explanation of how the form is made, shown after answering
+function ruleText(vi, src, f) {
+  const end = { te: "て", ta: "た", nai: "ない", dict: "る", nakatta: "なかった", tai: "たい" }[f];
+  if (f === "tai") return "Any group: drop ます, add たい.";
+  if (vi.group === 3) return vi.kuru ? "Irregular: 来ます → 来る (くる) / 来ない (こない) / 来て, 来た (きて, きた)." : "Irregular: します → する / しない / して / した.";
+  if (vi.group === 2) return "Group II: drop ます, add " + end + ".";
+  const last = src.replace(/ます$/, "").slice(-1);
+  const r = ROW[last]; if (!r) return "";
+  if (f === "te" || f === "ta") {
+    if (/行きます$|(^|\s)いきます$/.test(src)) return "Exception: 行きます → 行って / 行った.";
+    const e = r[2], e2 = f === "ta" ? e.replace(/て$/, "た").replace(/で$/, "だ") : e;
+    return `Group I: ${last}ます → ${e2}`;
+  }
+  if (f === "dict") return `Group I: ${last} (i-row) → ${r[0]} (u-row)`;
+  return `Group I: ${last} (i-row) → ${r[1]} (a-row) + ${f === "nai" ? "ない" : "なかった"}${last === "い" ? " (い → わ)" : ""}`;
+}
+// a drill on one verb form, using every verb from lesson 4 up to `maxL`
+function drillQuiz(maxL, form, n) {
+  const verbs = VOCAB.filter(v => v.l <= maxL).map(verbInfo).filter(Boolean);
+  const F = FORMS.find(x => x.f === form);
+  const qs = [], seen = new Set(); let guard = 0;
+  while (qs.length < n && guard++ < n * 20) {
+    const vi = pick(verbs), src = vi.v.j && /ます$/.test(vi.v.j) ? vi.v.j : vi.kana;
+    if (seen.has(src) && seen.size < verbs.length) continue;
+    const right = conj(src, vi.group, form, vi.kuru); if (!right) continue;
+    const wrong = conjWrong(src, vi.group, form, right); if (wrong.length < 3) continue;
+    seen.add(src);
+    const options = shuffle([right, ...wrong.slice(0, 3)]), oh = {};
+    options.forEach(o => oh[o] = formFuri(o, src, vi.kana));
+    qs.push({ kind: F.name + " drill", prompt: formFuri(src, src, vi.kana), html: true, sub: vi.v.e, answer: right, options, oh,
+      key: "c:" + vi.kana + form, note: "Group " + ["", "I", "II", "III"][vi.group] + " verb", explain: ruleText(vi, src, form) });
+  }
+  return qs;
 }
 function adjQ(maxL, pool) {
   const adjs = pool.map(adjInfo).filter(Boolean); if (!adjs.length) return null;
@@ -259,7 +329,7 @@ function kanjiQ(c, pool) {
   if (t === "reading") { const r = kRead(c); return { kind: "Kanji · readings", prompt: c.k, huge: true, sub: "Which readings belong to this kanji?", answer: r, options: shuffle([r, ...d3(others.map(x => kRead(x) !== r ? kRead(x) : null))]), key }; }
   const w = pick(words);
   const allWords = others.flatMap(x => x.words || []).filter(x => x[0] && x[1]);
-  if (t === "wordMeaning" && w[2]) return { kind: "Kanji word · meaning", prompt: w[0], sub: "What does this word mean?", answer: w[2], options: shuffle([w[2], ...d3(allWords.map(x => x[2] !== w[2] ? x[2] : null))]), key: key + w[0] };
+  if (t === "wordMeaning" && w[2]) return { kind: "Kanji word · meaning", prompt: furi(w[0], w[1]), html: true, sub: "What does this word mean?", answer: w[2], options: shuffle([w[2], ...d3(allWords.map(x => x[2] !== w[2] ? x[2] : null))]), key: key + w[0] };
   return { kind: "Kanji word · reading", prompt: w[0], sub: w[2] ? "Meaning: " + w[2] : "How is this word read?", answer: w[1], options: shuffle([w[1], ...d3(allWords.map(x => x[1] !== w[1] ? x[1] : null))]), key: key + w[0] };
 }
 function buildKanjiQuiz(cards, n, opt) {
@@ -276,50 +346,84 @@ function buildKanjiQuiz(cards, n, opt) {
   return qs;
 }
 
+// ---------- sounds (made in code, no audio files) ----------
+let actx = null;
+function tone(freq, start, dur, type, vol, slideTo) {
+  const t0 = actx.currentTime + start;
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = type || "sine"; o.frequency.setValueAtTime(freq, t0);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol || 0.18, t0 + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(actx.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+}
+function sfx(kind) {
+  if (store.sound === false) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === "suspended") actx.resume();
+    if (kind === "tap") tone(520, 0, 0.06, "triangle", 0.08);
+    if (kind === "ok") { tone(784, 0, 0.12, "sine", 0.2); tone(1175, 0.09, 0.22, "sine", 0.18); tone(1568, 0.09, 0.18, "triangle", 0.05); }
+    if (kind === "bad") { tone(220, 0, 0.16, "square", 0.06, 180); tone(160, 0.12, 0.22, "square", 0.06, 120); }
+    if (kind === "streak") { [880, 1109, 1319, 1760].forEach((f, i) => tone(f, i * 0.06, 0.14, "sine", 0.14)); }
+    if (kind === "done") { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.12, 0.3, "triangle", 0.16)); tone(1047, 0.5, 0.6, "sine", 0.14); tone(1319, 0.5, 0.6, "sine", 0.1); }
+  } catch (e) {}
+  if (kind === "bad" && navigator.vibrate) try { navigator.vibrate(80); } catch (e) {}
+}
+const PRAISE = ["Nice!", "Great job!", "Excellent!", "Correct!", "You got it!", "Amazing!", "Well done!"];
+const SPK = on => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>${on ? '<path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>' : '<path d="M17 9l5 6M22 9l-5 6"/>'}</svg>`;
+const reduced = () => window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 // ---------- quiz runner ----------
 let quiz = null;
 function startQuiz(qs, title, onAgain, bestKey) {
-  quiz = { qs, i: 0, score: 0, wrong: [], title, onAgain, bestKey, answered: false };
+  quiz = { qs, i: 0, score: 0, wrong: [], title, onAgain, bestKey, answered: false, streak: 0, best: 0 };
   renderQuiz();
 }
+const optHtml = (q, o) => q.oh && q.oh[o] ? q.oh[o] : esc(o);
 function renderQuiz() {
   const q = quiz.qs[quiz.i];
-  const head = `<div class="qtop"><span>${esc(quiz.title)}</span><span>${quiz.i + 1} / ${quiz.qs.length} · ✓ ${quiz.score}</span></div><div class="bar" style="margin-bottom:12px"><i style="width:${quiz.i / quiz.qs.length * 100}%"></i></div>`;
+  const pctBefore = quiz.i / quiz.qs.length * 100;
+  const head = `<div class="qtop"><button class="xbtn" id="quit" aria-label="End quiz">✕</button><div class="bar qbar"><i id="qbar" style="width:${pctBefore}%"></i></div>
+    <button class="xbtn" id="snd" aria-label="Sound on or off">${SPK(store.sound !== false)}</button></div>
+    <div class="qmeta"><span>${esc(quiz.title)}</span><span>${quiz.i + 1} / ${quiz.qs.length}</span></div>`;
   let body = `<div class="qkind">${esc(q.kind)}${q.note ? ' <span class="tag">' + esc(q.note) + "</span>" : ""}</div>
    <div class="qprompt${q.huge ? " huge" : ""}">${q.html ? q.prompt : esc(q.prompt)}</div>${q.sub ? `<div class="qsub">${esc(q.sub)}</div>` : ""}`;
   if (q.type === "order") {
     quiz.built = [];
     quiz.bank = shuffle(q.parts.map((p, i) => ({ p, i })));
-    body += `<div class="chips" id="built"></div><div class="chips" id="bank" style="border-style:solid"></div><div class="row"><button class="btn ghost" id="undo">Undo</button><button class="btn" id="check">Check</button></div>`;
+    body += `<div class="chips" id="built"></div><div class="chips bank" id="bank"></div><div class="row"><button class="btn ghost" id="undo">Undo</button><button class="btn" id="check">Check</button></div>`;
   } else if (q.type === "write") {
     body += `<div class="pad"><div class="ghost" id="ghost" style="visibility:hidden">${esc(q.card.k)}</div><canvas id="cv"></canvas></div>
-     <div class="row" style="margin-top:12px;justify-content:center"><button class="btn ghost" id="clear">Clear</button><button class="btn" id="reveal">Show answer</button></div>`;
+     <div class="row" style="margin-top:12px;justify-content:center"><button class="btn ghost" id="clear">Clear</button><button class="btn" id="reveal">Show answer</button></div><div id="selfrow"></div>`;
   } else {
-    body += `<div class="opts">${q.options.map((o, i) => `<button class="opt" data-i="${i}" style="${q.bigopts ? "font-family:'Klee One',serif;font-size:30px;text-align:center" : ""}">${esc(o)}</button>`).join("")}</div>`;
+    body += `<div class="opts">${q.options.map((o, i) => `<button class="opt" data-i="${i}" style="${q.bigopts ? "font-family:'Klee One',serif;font-size:30px;text-align:center" : ""}">${optHtml(q, o)}</button>`).join("")}</div>`;
   }
-  body += `<div id="fb"></div>`;
-  view(`<main><div class="wrap">${head}<div class="qcard">${body}</div><div class="row" style="margin-top:12px;justify-content:space-between"><button class="btn ghost" id="quit">End quiz</button><button class="btn" id="next" style="display:none">Next</button></div></div></main>`, quiz.title, true);
+  view(`<main class="quizmain"><div class="wrap">${head}<div class="qcard enter" id="qcard">${body}</div></div></main><div id="sheet" class="sheet"></div><div id="pop" class="pop"></div>`, quiz.title, true);
+  document.body.classList.add("inquiz");
   quiz.answered = false;
   $("#quit").onclick = () => finishQuiz();
-  $("#next").onclick = () => { quiz.i++; quiz.i >= quiz.qs.length ? finishQuiz() : renderQuiz(); };
+  $("#snd").onclick = () => { store.sound = store.sound === false; save(); $("#snd").innerHTML = SPK(store.sound !== false); sfx("tap"); };
   if (q.type === "order") {
     const draw = () => {
-      $("#built").innerHTML = quiz.built.map(b => `<span class="chip">${esc(b.p)}</span>`).join("");
-      $("#bank").innerHTML = quiz.bank.map((b, i) => `<button class="chip" data-i="${i}">${esc(b.p)}</button>`).join("");
-      $("#bank").querySelectorAll("button").forEach(btn => btn.onclick = () => { quiz.built.push(quiz.bank.splice(+btn.dataset.i, 1)[0]); draw(); });
+      $("#built").innerHTML = quiz.built.map((b, i) => `<button class="chip in" data-i="${i}">${ruby(b.p)}</button>`).join("");
+      $("#bank").innerHTML = quiz.bank.map((b, i) => `<button class="chip" data-i="${i}">${ruby(b.p)}</button>`).join("");
+      $("#bank").querySelectorAll("button").forEach(btn => btn.onclick = () => { if (quiz.answered) return; sfx("tap"); quiz.built.push(quiz.bank.splice(+btn.dataset.i, 1)[0]); draw(); });
+      $("#built").querySelectorAll("button").forEach(btn => btn.onclick = () => { if (quiz.answered) return; sfx("tap"); quiz.bank.push(quiz.built.splice(+btn.dataset.i, 1)[0]); draw(); });
     };
     draw();
-    $("#undo").onclick = () => { if (quiz.built.length) { quiz.bank.push(quiz.built.pop()); draw(); } };
-    $("#check").onclick = () => { if (quiz.answered) return; const got = quiz.built.map(b => b.p).join(" "); answer(got === q.answer, q, q.answer); };
+    $("#undo").onclick = () => { if (!quiz.answered && quiz.built.length) { quiz.bank.push(quiz.built.pop()); draw(); } };
+    $("#check").onclick = () => { if (quiz.answered || !quiz.built.length) return; const got = quiz.built.map(b => plain(b.p)).join(" "); answer(got === q.answer, q); };
   } else if (q.type === "write") {
     setupPad($("#cv"));
     $("#clear").onclick = () => setupPad($("#cv"));
     $("#reveal").onclick = () => {
-      $("#ghost").style.visibility = "visible"; $("#ghost").style.color = "var(--red)"; $("#ghost").style.opacity = ".35";
+      $("#ghost").style.visibility = "visible"; $("#ghost").style.color = "var(--blue)"; $("#ghost").style.opacity = ".4";
       $("#reveal").remove();
-      $("#fb").innerHTML = `<div class="fb">Compare with your drawing. Strokes: ${esc(q.card.strokes || "?")}.<div class="row" style="margin-top:10px"><button class="btn" id="selfok">I got it</button><button class="btn ghost" id="selfbad">Not yet</button></div></div>`;
-      $("#selfok").onclick = () => answer(true, q, q.answer, true);
-      $("#selfbad").onclick = () => answer(false, q, q.answer, true);
+      $("#selfrow").innerHTML = `<p class="muted small" style="text-align:center">Compare with your drawing (${esc(q.card.strokes || "?")} strokes).</p><div class="row" style="justify-content:center"><button class="btn" id="selfok">I got it</button><button class="btn ghost" id="selfbad">Not yet</button></div>`;
+      $("#selfok").onclick = () => answer(true, q);
+      $("#selfbad").onclick = () => answer(false, q);
     };
   } else {
     document.querySelectorAll(".opt").forEach(b => b.onclick = () => {
@@ -327,25 +431,64 @@ function renderQuiz() {
       const ok = q.options[+b.dataset.i] === q.answer;
       document.querySelectorAll(".opt").forEach(x => { x.disabled = true; if (q.options[+x.dataset.i] === q.answer) x.classList.add("ok"); });
       if (!ok) b.classList.add("bad");
-      answer(ok, q, q.answer);
+      answer(ok, q);
     });
   }
 }
-function answer(ok, q, right, self) {
+function answer(ok, q) {
   quiz.answered = true;
-  if (ok) quiz.score++; else quiz.wrong.push(q);
+  if (ok) { quiz.score++; quiz.streak++; quiz.best = Math.max(quiz.best, quiz.streak); } else { quiz.wrong.push(q); quiz.streak = 0; }
   markMiss(q.key, ok); save();
-  if (!self || true) $("#fb").innerHTML = `<div class="fb ${ok ? "ok" : "bad"}">${ok ? "Correct!" : "Answer: <b>" + esc(right) + "</b>"}</div>`;
-  const nx = $("#next"); nx.style.display = ""; nx.textContent = quiz.i + 1 >= quiz.qs.length ? "See results" : "Next"; nx.focus();
+  const bar = $("#qbar"); if (bar) bar.style.width = ((quiz.i + 1) / quiz.qs.length * 100) + "%";
+  const last = quiz.i + 1 >= quiz.qs.length;
+  const right = q.type === "order" ? q.parts.map(ruby).join(" ") : q.type === "write" ? esc(q.answer) : optHtml(q, q.answer);
+  $("#sheet").className = "sheet show " + (ok ? "ok" : "bad");
+  $("#sheet").innerHTML = `<div class="wrap"><div class="sheetmsg"><span class="badge">${ok ? "✓" : "✕"}</span><div><b>${ok ? pick(PRAISE) : "Correct answer:"}</b>
+     ${ok ? "" : `<div class="sheetans">${right}</div>`}${q.explain ? `<div class="sheetexp">${esc(q.explain)}</div>` : ""}</div></div>
+     <button class="btn ${ok ? "" : "red"} wide" id="next">${last ? "See results" : "Continue"}</button></div>`;
+  $("#next").onclick = () => { quiz.i++; quiz.i >= quiz.qs.length ? finishQuiz() : renderQuiz(); };
+  $("#next").focus({ preventScroll: true });
+  if (ok) {
+    sfx("ok");
+    if (quiz.streak >= 3 && (quiz.streak === 3 || quiz.streak % 5 === 0)) {
+      setTimeout(() => sfx("streak"), 250);
+      const p = $("#pop"); p.textContent = quiz.streak + " in a row!"; p.className = "pop show";
+    }
+  } else {
+    sfx("bad");
+    const c = $("#qcard"); if (c) { c.classList.remove("shake"); void c.offsetWidth; c.classList.add("shake"); }
+  }
+}
+function confetti() {
+  if (reduced()) return;
+  const cv = document.createElement("canvas"); cv.className = "confetti"; document.body.appendChild(cv);
+  const W = cv.width = innerWidth, H = cv.height = innerHeight, g = cv.getContext("2d");
+  const cols = ["#58cc02", "#1cb0f6", "#ffc800", "#ff4b4b", "#ce82ff", "#ff9600"];
+  const ps = Array.from({ length: 140 }, () => ({ x: W / 2 + (Math.random() - .5) * 80, y: H * 0.35, vx: (Math.random() - .5) * 14, vy: -Math.random() * 14 - 4,
+    r: Math.random() * 6 + 4, a: Math.random() * 6, va: (Math.random() - .5) * .4, c: pick(cols) }));
+  let t = 0;
+  (function step() {
+    g.clearRect(0, 0, W, H);
+    ps.forEach(p => { p.vy += .35; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.a += p.va;
+      g.save(); g.translate(p.x, p.y); g.rotate(p.a); g.fillStyle = p.c; g.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); g.restore(); });
+    if (++t < 160) requestAnimationFrame(step); else cv.remove();
+  })();
 }
 function finishQuiz() {
+  document.body.classList.remove("inquiz");
   const done = quiz.i + (quiz.answered ? 1 : 0), total = Math.max(1, Math.min(done, quiz.qs.length));
   const pct = Math.round(quiz.score / total * 100);
   if (quiz.bestKey && done) { const [bag, k] = quiz.bestKey; store[bag][k] = Math.max(store[bag][k] || 0, pct); save(); }
-  const wrong = quiz.wrong.map(q => `<div class="card"><div class="small muted">${esc(q.kind)}</div><div>${q.html ? q.prompt : esc(q.prompt)}</div><div>→ <b>${esc(q.answer)}</b></div></div>`).join("");
-  view(`<main><div class="wrap"><div class="card result"><div class="muted">${esc(quiz.title)}</div><div class="big" style="margin:10px 0">${quiz.score} / ${total}</div><div>${pct}%</div>
+  const wrong = quiz.wrong.map(q => `<div class="card"><div class="small muted">${esc(q.kind)}</div><div>${q.html ? q.prompt : esc(q.prompt)}</div><div>→ <b>${q.type === "order" ? q.parts.map(ruby).join(" ") : optHtml(q, q.answer)}</b></div></div>`).join("");
+  const title = pct === 100 ? "Perfect!" : pct >= 80 ? "Great work!" : pct >= 50 ? "Good effort!" : "Keep practising!";
+  view(`<main><div class="wrap"><div class="card result pop-in"><div class="restitle">${title}</div><div class="muted">${esc(quiz.title)}</div>
+   <div class="stats"><div class="stat g"><span>Score</span><b id="cnt">0</b><small>of ${total}</small></div><div class="stat b"><span>Accuracy</span><b>${pct}%</b></div><div class="stat y"><span>Best streak</span><b>${quiz.best}</b></div></div>
    <div class="row" style="justify-content:center;margin-top:16px"><button class="btn" id="again">New quiz (new questions)</button><button class="btn ghost" id="done">Done</button></div></div>
    ${wrong ? "<h3 style='margin:18px 0 10px'>To review</h3><div class='misslist'>" + wrong + "</div>" : ""}</div></main>`, "Results", true);
+  if (done) { sfx("done"); if (pct >= 50) confetti(); }
+  let n = 0; const target = quiz.score, el = $("#cnt");
+  const tick = () => { el.textContent = n; if (n < target) { n++; setTimeout(tick, reduced() ? 0 : Math.max(25, 500 / (target || 1))); } };
+  tick();
   $("#again").onclick = quiz.onAgain;
   $("#done").onclick = () => route(true);
 }
@@ -386,7 +529,7 @@ function lessonView(l) {
   let body = "";
   if (lessonTab === "vocab") {
     body = `<div class="row" style="justify-content:space-between;margin-bottom:6px"><label class="chk"><input type="checkbox" id="hide"> Hide English (tap to reveal)</label><button class="btn ghost" id="flash">Flashcards</button></div>
-     <div>${vs.map(v => `<div class="vrow"><span class="k">${esc(v.k)}</span><span class="j">${esc(v.j || "")}</span><span class="e">${esc(v.e)}</span></div>`).join("") || "<p class='muted'>No words found.</p>"}</div>`;
+     <div>${vs.map(v => `<div class="vrow"><span class="k">${vfuri(v)}</span><span class="e">${esc(v.e)}</span></div>`).join("") || "<p class='muted'>No words found.</p>"}</div>`;
   } else if (lessonTab === "grammar") {
     body = g.pts.map(p => `<div class="card"><h3>${ruby(p.p)}</h3><div>${ruby(p.e)}</div>${p.x.map(x => `<div class="ex"><div class="jp">${ruby(x[0])}</div><div class="muted small">${esc(x[1])}</div></div>`).join("")}</div>`).join("");
   } else {
@@ -395,6 +538,11 @@ function lessonView(l) {
       <label class="chk"><input type="checkbox" id="qv" checked> Vocabulary</label><label class="chk"><input type="checkbox" id="qg" checked> Grammar</label>
       <label class="chk"><input type="checkbox" id="qf"> Focus on my mistakes</label>
       <button class="btn wide" id="go" style="margin-top:10px">Start quiz</button><p class="note">${bestTxt(store.best["l" + l])}</p></div>`;
+    const drills = FORMS.filter(f => f.l === l);
+    const nv = VOCAB.filter(v => v.l <= l).map(verbInfo).filter(Boolean).map(x => x.kana);
+    if (drills.length) body += drills.map(f => `<div class="card drillcard"><h3>${esc(f.name)} practice</h3>
+      <p class="muted">Every verb from lessons 4–${l} (${uniq(nv).length} verbs), one after another, with the rule shown after each answer. Endless: start a new round whenever you like.</p>
+      <button class="btn wide" data-drill="${f.f}">Practise the ${esc(f.name)}</button><p class="note">${bestTxt(store.best["d" + l + f.f])}</p></div>`).join("");
   }
   view(header(`Lesson ${l}`, esc(g.t) + " · " + vs.length + " words", "All lessons") + `<main><div class="wrap"><div class="seg">
     <button data-t="vocab" class="${lessonTab === "vocab" ? "on" : ""}">Words</button><button data-t="grammar" class="${lessonTab === "grammar" ? "on" : ""}">Grammar</button><button data-t="quiz" class="${lessonTab === "quiz" ? "on" : ""}">Quiz</button></div>${body}</div></main>`);
@@ -413,15 +561,22 @@ function lessonView(l) {
       const run = () => { startQuiz(buildQuiz([l], n, opt), "Lesson " + l + " quiz", run, ["best", "l" + l]); quiz.opt = opt; };
       run(); };
     $("#go").onclick = go;
+    document.querySelectorAll("[data-drill]").forEach(b => b.onclick = () => {
+      const f = b.dataset.drill, F = FORMS.find(x => x.f === f);
+      const run = () => startQuiz(drillQuiz(l, f, 20), F.name + " practice", run, ["best", "d" + l + f]);
+      run();
+    });
   }
 }
-function flashcards(list, title, back) {
+function flashcards(list, title, back, kanjiMode) {
   let order = shuffle(list), i = 0, flipped = false;
   const draw = () => {
     const v = order[i];
-    view(`<main><div class="wrap"><div class="qtop"><span>${esc(title)} · flashcards</span><span>${i + 1} / ${order.length}</span></div>
-     <button class="qcard" id="fc" style="width:100%;min-height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center">
-      <div style="font-size:34px;font-weight:900">${esc(v.j || v.k)}</div>${v.j ? `<div class="muted" style="font-size:20px">${flipped ? esc(v.k) : "&nbsp;"}</div>` : ""}<div style="font-size:19px">${flipped ? esc(v.e) : '<span class="muted">Tap to flip</span>'}</div></button>
+    // word cards show furigana on the front; kanji cards keep the reading hidden until flipped
+    const front = kanjiMode ? `<span style="font-family:'Klee One',serif;font-size:64px">${esc(v.j)}</span>` : vfuri(v);
+    view(`<main><div class="wrap"><div class="qmeta"><span>${esc(title)} · flashcards</span><span>${i + 1} / ${order.length}</span></div>
+     <button class="qcard flip${flipped ? " back" : ""}" id="fc" style="width:100%;min-height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center">
+      <div style="font-size:34px;font-weight:700;line-height:1.7">${front}</div>${kanjiMode ? `<div class="muted" style="font-size:20px">${flipped ? esc(v.k) : "&nbsp;"}</div>` : ""}<div style="font-size:19px">${flipped ? esc(v.e) : '<span class="muted">Tap to flip</span>'}</div></button>
      <div class="row" style="margin-top:12px;justify-content:space-between"><button class="btn ghost" id="prev">Previous</button><button class="btn ghost" id="exit">Close</button><button class="btn" id="nxt">Next</button></div></div></main>`);
     $("#fc").onclick = () => { flipped = !flipped; draw(); };
     $("#nxt").onclick = () => { i = (i + 1) % order.length; flipped = false; draw(); };
@@ -484,7 +639,7 @@ function kLessonView(i) {
   $("#back").onclick = () => location.hash = "kanji";
   document.querySelectorAll(".kcell").forEach(b => b.onclick = () => location.hash = "kcard-" + b.dataset.id);
   $("#kq").onclick = () => { const w = $("#kw2").checked; const run = () => startQuiz(buildKanjiQuiz(cards, 15, { write: w }), x.title + " · kanji", run, ["kbest", "k" + i]); run(); };
-  $("#kf").onclick = () => flashcards(cards.map(c => ({ j: c.k, k: kRead(c), e: c.mean })), x.title, () => kLessonView(i));
+  $("#kf").onclick = () => flashcards(cards.map(c => ({ j: c.k, k: kRead(c), e: c.mean })), x.title, () => kLessonView(i), true);
 }
 function kCardView(id) {
   const c = cardById[id]; if (!c) return kanjiHome();
@@ -498,7 +653,7 @@ function kCardView(id) {
     <div class="small muted" style="margin-top:6px">Meaning</div><div>${esc(c.mean)}</div>
     ${c.strokes ? `<div class="small muted" style="margin-top:6px">Strokes</div><div>${esc(c.strokes)}</div>` : ""}</div></div></div>
    ${c.ex ? `<div class="card"><h3>How this kanji was formed</h3><div class="ex">${esc(c.ex)}</div></div>` : ""}
-   ${c.words && c.words.length ? `<div class="card"><h3>Words</h3><table class="w">${c.words.map(w => `<tr><td>${esc(w[0])}</td><td>${esc(w[1] || "")}</td><td>${esc(w[2] || "")}</td></tr>`).join("")}</table></div>` : ""}
+   ${c.words && c.words.length ? `<div class="card"><h3>Words</h3><table class="w">${c.words.map(w => `<tr><td>${furi(w[0], w[1])}</td><td>${esc(w[1] || "")}</td><td>${esc(w[2] || "")}</td></tr>`).join("")}</table></div>` : ""}
    <div class="card"><h3>Write it</h3><p class="muted small">Trace over the grey model, then clear and try from memory.</p>
     <div class="pad"><div class="ghost" id="ghost">${esc(c.k)}</div><canvas id="cv"></canvas></div>
     <div class="row" style="justify-content:center;margin-top:10px"><button class="btn ghost" id="clr">Clear</button><button class="btn ghost" id="tg">Hide model</button></div></div>
@@ -514,6 +669,7 @@ function kCardView(id) {
 
 // ---------- routing ----------
 function route(force) {
+  document.body.classList.remove("inquiz");
   const h = location.hash.slice(1) || "learn";
   const tab = h.startsWith("k") ? "kanji" : h.startsWith("revise") ? "revise" : "learn";
   document.querySelectorAll("nav.tabs a").forEach(a => a.classList.toggle("on", a.id === "t-" + tab));

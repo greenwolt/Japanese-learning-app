@@ -86,6 +86,35 @@ select{width:100%;padding:10px;border-radius:12px;border:2px solid var(--line);b
 .chips{display:flex;flex-wrap:wrap;gap:8px;min-height:52px;padding:8px;border:2px dashed var(--line);border-radius:12px;margin-bottom:10px}
 .chip{border:2px solid var(--line);border-bottom-width:4px;background:var(--card);border-radius:12px;padding:8px 12px;font-size:18px;min-height:44px}
 .result{text-align:center;padding:10px 0}
+/* quiz header, bottom answer sheet, animations */
+.qtop{gap:12px}.xbtn{border:0;background:none;color:var(--mute);font-size:22px;min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:12px}
+.qbar{flex:1;height:16px;border-radius:16px}.qbar i{border-radius:16px;transition:width .45s cubic-bezier(.3,1.4,.5,1);box-shadow:inset 0 -4px 0 rgba(0,0,0,.08)}
+.qmeta{display:flex;justify-content:space-between;color:var(--mute);font-size:13px;font-weight:700;margin:-4px 0 12px}
+body.inquiz nav.tabs{display:none}body.inquiz{padding-bottom:190px}
+.sheet{position:fixed;left:0;right:0;bottom:0;padding:16px 0 calc(16px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .28s cubic-bezier(.2,.9,.3,1.1);z-index:20}
+.sheet.show{transform:none}.sheet.ok{background:var(--oksoft)}.sheet.bad{background:var(--badsoft)}
+.sheetmsg{display:flex;gap:12px;align-items:flex-start;margin-bottom:14px;font-size:20px}
+.sheet.ok .sheetmsg{color:var(--oktext)}.sheet.bad .sheetmsg{color:var(--badtext)}
+.badge{flex:none;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:22px;background:var(--card)}
+.sheetans{font-size:20px;margin-top:4px;color:var(--ink)}.sheetexp{font-size:15px;margin-top:6px;color:var(--ink);opacity:.85}
+.btn.red{background:#ff4b4b;box-shadow:0 4px 0 #ea2b2b}
+.pop{position:fixed;left:50%;top:22%;transform:translate(-50%,0) scale(.6);opacity:0;pointer-events:none;z-index:30;background:#ff9600;color:#fff;font-weight:700;font-size:22px;padding:10px 20px;border-radius:16px;box-shadow:0 4px 0 #cd7900}
+.pop.show{animation:popin 1.4s ease forwards}
+@keyframes popin{0%{opacity:0;transform:translate(-50%,10px) scale(.6)}15%{opacity:1;transform:translate(-50%,0) scale(1.08)}25%{transform:translate(-50%,0) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-20px) scale(1)}}
+.qcard.enter{animation:slidein .32s ease}@keyframes slidein{from{opacity:0;transform:translateX(30px)}to{opacity:1;transform:none}}
+.qcard.shake{animation:shake .4s}@keyframes shake{20%{transform:translateX(-9px)}40%{transform:translateX(8px)}60%{transform:translateX(-6px)}80%{transform:translateX(4px)}}
+.opt.ok{animation:bump .3s}@keyframes bump{50%{transform:scale(1.04)}}
+.chip{line-height:1.9}.chip.in{background:var(--bluesoft);border-color:var(--blueline)}.chips .chip{animation:chipin .15s ease}@keyframes chipin{from{transform:scale(.85);opacity:.4}}
+.restitle{font-size:30px;font-weight:700;color:var(--red);margin-bottom:4px}
+.pop-in{animation:popres .5s cubic-bezier(.3,1.5,.5,1)}@keyframes popres{from{transform:scale(.8);opacity:0}}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0 4px}
+.stat{border:2px solid;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;align-items:center;padding-bottom:8px}
+.stat span{display:block;width:100%;color:#fff;font-size:12px;font-weight:700;padding:4px 0;margin-bottom:6px}.stat b{font-size:26px;line-height:1.1}.stat small{color:var(--mute)}
+.stat.g{border-color:#58cc02}.stat.g span{background:#58cc02}.stat.b{border-color:#1cb0f6}.stat.b span{background:#1cb0f6}.stat.y{border-color:#ffc800}.stat.y span{background:#ffc800}
+.confetti{position:fixed;inset:0;pointer-events:none;z-index:40}
+.qcard.flip{transition:transform .25s}.qcard.flip.back{animation:flipin .3s}@keyframes flipin{from{transform:rotateY(80deg)}}
+.vrow{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)!important}.vrow .k{line-height:1.9}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .misslist .card{padding:10px 14px;margin-bottom:8px}
 /* kanji */
 .kgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
