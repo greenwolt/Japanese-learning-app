@@ -1,5 +1,5 @@
 // Offline support: app files are cached on first visit; Google Fonts are cached as they are used.
-const CACHE = "nihongo-e1ceb0cd59";
+const CACHE = "nihongo-c30ade1090";
 const SHELL = ["./", "index.html", "app.js", "data/grammar.js", "data/vocab.js", "data/kanji.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "icon-maskable.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 const FONT_CSS = "https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Klee+One:wght@600&display=swap";

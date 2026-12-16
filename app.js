@@ -926,6 +926,22 @@ function route(force) {
 }
 window.addEventListener("hashchange", () => { lessonTab = /^lesson-/.test(location.hash.slice(1)) ? lessonTab : "vocab"; route(); });
 document.querySelectorAll("nav.tabs a").forEach(a => a.addEventListener("click", () => { if (location.hash === a.getAttribute("href")) route(); }));
+// small kana (っ ゃ ゅ ょ …) are almost full size in this font, so っ looks like つ: shrink them everywhere
+const SMALL = /[ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ]+/;
+function shrinkSmall(root) {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => SMALL.test(n.nodeValue) && !n.parentNode.closest(".sk,input,textarea,script,style,title") ? 1 : 2 });
+  const nodes = []; while (w.nextNode()) nodes.push(w.currentNode);
+  nodes.forEach(n => {
+    const f = document.createDocumentFragment();
+    n.nodeValue.split(new RegExp("(" + SMALL.source + ")")).forEach((t, i) => {
+      if (!t) return;
+      if (i % 2) { const s = document.createElement("span"); s.className = "sk"; s.textContent = t; f.appendChild(s); } else f.appendChild(document.createTextNode(t));
+    });
+    n.parentNode.replaceChild(f, n);
+  });
+}
+new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 ? shrinkSmall(n) : n.nodeType === 3 && n.parentNode && shrinkSmall(n.parentNode)))).observe(document.body, { childList: true, subtree: true });
+shrinkSmall(document.body);
 route();
 if (/[?&]debug\b/.test(location.search)) window._dbg = { buildQuiz, buildKanjiQuiz, vocabQ, numberQ, adjQ, conjQ, furi, vkind, sameMeaning, checkJP, checkEN, jpForms, romaji2kana, normJP, VOCAB, KANJI, GRAMMAR, plain };
 }
