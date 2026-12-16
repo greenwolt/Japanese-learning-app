@@ -8,6 +8,13 @@ const KJR = /[一-鿿々〆ヶ]+/g;
 function furi(j, k) {
   if (!j) return esc(k || "");
   if (!k || !/[一-鿿々]/.test(j)) return esc(j);
+  // several spellings in one entry (早く、速く / 夫／主人): align each part on its own
+  const SEP = /([、／])/;
+  if (SEP.test(j)) {
+    const jp = j.split(SEP), kp = k.split(SEP);
+    if (kp.length === jp.length) return jp.map((p, i) => i % 2 ? esc(p) : furi(p, kp[i])).join("");
+    if (kp.length === 1) return jp.map(p => SEP.test(p) ? esc(p) : furi(p, k)).join("");
+  }
   const parts = j.split(/([一-鿿々〆ヶ]+)/).filter(x => x !== "");
   const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   try {
@@ -113,10 +120,25 @@ function adjForm(a, f, useKanji) {
   let b = s.slice(0, -1); if (s === "いい") b = "よ";
   return { neg: b + "くないです", past: b + "かったです", pastneg: b + "くなかったです", te: b + "くて", naru: b + "く なります", noun: s + " ～" }[f];
 }
+// wrong options are the SAME form built with a typical mistake (い-adj treated as な-adj, い kept, etc.)
 function adjWrong(a, f, right) {
-  const s = a.stem, b = s.slice(0, -1), out = [];
-  if (a.type === "na") out.push(s + "くないです", s + "かったです", s + "くて", s + "く なります", s + "じゃ ありません", s + "でした", s + "で", s + "に なります", s + "の ～");
-  else out.push(s + "じゃ ありません", s + "でした", s + "で", s + "に なります", b + "くないです", b + "かったです", b + "くなかったです", b + "くて", b + "く なります", s + "な ～", s + "かったです", s + "くないです");
+  const s = a.stem, b = s.slice(0, -1);
+  const W = a.type === "na" ? {
+    neg: [s + "くないです", s + "ないです", s + "な じゃ ありません", s + "じゃ ないでした"],
+    past: [s + "かったです", s + "だったでした", s + "なでした", s + "でしたです"],
+    pastneg: [s + "くなかったです", s + "じゃ ありませんだった", s + "な じゃ ありませんでした", s + "じゃ ないでした"],
+    te: [s + "くて", s + "なで", s + "て", s + "だって"],
+    naru: [s + "く なります", s + "な なります", s + "で なります", s + "に なるます"],
+    noun: [s + " ～", s + "の ～", s + "い ～", s + "に ～"] } : {
+    neg: [s + "くないです", s + "じゃ ありません", b + "いじゃ ないです", s + "ないです"],
+    past: [s + "でした", s + "かったです", b + "かったでした", s + "だったです"],
+    pastneg: [s + "じゃ ありませんでした", s + "くなかったです", b + "くないでした", b + "くなかったでした"],
+    te: [s + "くて", s + "で", s + "て", b + "って"],
+    naru: [s + "に なります", s + "く なります", b + "に なります", b + "くて なります"],
+    noun: [s + "な ～", s + "の ～", b + "な ～", b + "く ～"] };
+  let out = W[f] || [];
+  if (s === "いい") out = { neg: ["いくないです", "いいくないです", "いいじゃ ありません"], past: ["いかったです", "いいかったです", "いいでした"], pastneg: ["いくなかったです", "いいくなかったです", "いいじゃ ありませんでした"],
+    te: ["いくて", "いいくて", "いいで"], naru: ["いく なります", "いいく なります", "いいに なります"], noun: ["いいな ～", "よい な ～", "いいの ～"] }[f] || out;
   return shuffle(uniq(out.filter(x => x !== right))).slice(0, 3);
 }
 const ADJF = [
@@ -154,52 +176,114 @@ function numberQ(l) {
   if (l >= 11) kinds.push("count");
   if (!kinds.length) return null;
   const k = pick(kinds);
-  const opts = (right, gen) => { const s = new Set([right]); let g = 0; while (s.size < 4 && g++ < 40) { const x = gen(); if (x && x !== right) s.add(x); } return shuffle([...s]); };
+  // wrong options = the right reading with one typical mistake in it, so they all look alike
+  const opts = (right, alsoRight, near) => {
+    const bad = uniq(numMutants(right)).filter(x => x !== right && !(alsoRight || []).includes(x));
+    const pickd = shuffle(bad).slice(0, 3);
+    for (const x of shuffle(near)) if (pickd.length < 3 && x !== right && !pickd.includes(x) && !(alsoRight || []).includes(x)) pickd.push(x);
+    return shuffle([right, ...pickd]);
+  };
   if (k === "price") {
-    const n = pick([rnd(9) + 1, rnd(90) + 10, (rnd(9) + 1) * 100 + pick([0, 0, 50, rnd(100)]), (rnd(9) + 1) * 1000 + pick([0, 300, 600, 800, rnd(1000)]), (rnd(9) + 1) * 10000 + (rnd(9) + 1) * 1000]);
+    const n = pick([rnd(90) + 10, (rnd(9) + 1) * 100 + pick([0, 50, rnd(100)]), (rnd(9) + 1) * 1000 + pick([0, 300, 600, 800, rnd(1000)]), (rnd(9) + 1) * 1000 + (rnd(9) + 1) * 100, (rnd(9) + 1) * 10000 + (rnd(9) + 1) * 1000]);
     const right = numKana(n) + "えん";
-    return { kind: "Numbers · lesson 3", prompt: n.toLocaleString("en") + " 円", sub: "How do you read this price?", answer: right,
-      options: opts(right, () => pick([numKana(n, true) + "えん", numKana(Math.max(1, n + pick([1, 10, 100, 1000, -1, -100]))) + "えん", numKana(n).replace("ろっ", "ろく").replace("はっ", "はち") + "えん"])), key: "num" };
+    return { kind: "Numbers · lesson 3", prompt: "¥" + n.toLocaleString("en"), sub: "How do you say this price?", answer: right,
+      options: opts(right, [], [numKana(n, true), ...[1, -1, 10, -10, 100, -100, 1000, -1000].map(d => numKana(n + d))].filter(Boolean).map(x => x + "えん")), key: "num" };
   }
   if (k === "time") {
-    const h = rnd(12) + 1, m = pick([0, 5, 10, 15, 20, 25, 30, 40, 45, 50, rnd(60)]);
-    const right = NUM.hours[h] + (m ? (m === 30 ? "はん" : minKana(m)) : "");
-    const wrongH = { 4: "よんじ", 7: "ななじ", 9: "きゅうじ" };
+    const h = rnd(12) + 1, m = pick([0, 1, 3, 4, 6, 8, 10, 15, 20, 30, 40, 45, 50, 5 + rnd(55)]);
+    const right = NUM.hours[h] + (m ? minKana(m) : "");
+    const alt = m === 30 ? [NUM.hours[h] + "さんじゅっぷん", NUM.hours[h] + "さんじっぷん"] : [];
     return { kind: "Time · lesson 4", prompt: h + ":" + String(m).padStart(2, "0"), sub: "How do you say this time?", answer: right,
-      options: opts(right, () => pick([(wrongH[h] || NUM.hours[h % 12 + 1]) + (m ? minKana(m, rnd(2)) : ""), NUM.hours[h] + (m ? minKana(m, true) : "ふん"), NUM.hours[(h + rnd(11)) % 12 + 1] + (m ? (m === 30 ? "はん" : minKana(m)) : "")])), key: "num" };
+      options: opts(right, alt, [NUM.hours[h % 12 + 1] + (m ? minKana(m) : ""), NUM.hours[(h + 10) % 12 + 1] + (m ? minKana(m) : ""), m ? NUM.hours[h] + minKana(m, true) : NUM.hours[(h + 1) % 12 + 1], m && m < 59 ? NUM.hours[h] + minKana(m + 1) : NUM.hours[h] + "はん"]), key: "num" };
   }
   if (k === "date") {
-    const mo = rnd(12) + 1, d = rnd(31) + 1;
+    const MON = ["", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    const mo = rnd(12) + 1, d = Math.min([0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo], pick([rnd(31) + 1, rnd(10) + 1, pick([14, 20, 24, 19, 17])]));
     const right = NUM.months[mo] + NUM.days[d];
-    const naiveDay = d === 20 ? "にじゅうにち" : d === 10 ? "じゅうにち" : d < 10 ? NUM.digits[d] + "にち" : NUM.days[(d % 31) + 1];
-    return { kind: "Dates · lesson 5", prompt: mo + "月" + d + "日", sub: "How do you read this date?", answer: right,
-      options: opts(right, () => pick([NUM.months[mo] + naiveDay, (mo === 4 ? "よんがつ" : mo === 9 ? "きゅうがつ" : mo === 7 ? "ななが つ".replace(" ", "") : NUM.months[mo % 12 + 1]) + NUM.days[d], NUM.months[mo] + NUM.days[(d + rnd(30)) % 31 + 1]])), key: "num" };
+    return { kind: "Dates · lesson 5", prompt: MON[mo] + " " + d, sub: "How do you say this date in Japanese?", answer: right,
+      options: opts(right, [], [NUM.months[mo] + NUM.days[d % 28 + 1], NUM.months[mo % 12 + 1] + NUM.days[d], NUM.months[mo] + NUM.days[(d + 9) % 28 + 1], NUM.months[(mo + 10) % 12 + 1] + NUM.days[d]]), key: "num" };
   }
   const n = rnd(10) + 1;
   const type = pick(["tsu", "nin", "mai", "dai"]);
-  const label = { tsu: "things (general counter)", nin: "people", mai: "flat things (枚)", dai: "machines (台)" }[type];
-  const make = (x, t) => t === "tsu" ? NUM.tsu[x] : t === "nin" ? NUM.nin[x].split("／")[0] : numKana(x).replace(/^$/, "") + (t === "mai" ? "まい" : "だい");
+  const label = { tsu: "things", nin: "people", mai: "sheets (flat things: paper, stamps, shirts)", dai: "machines (cars, computers)" }[type];
+  const make = (x, t) => t === "tsu" ? NUM.tsu[x] : t === "nin" ? NUM.nin[x].split("／")[0] : numKana(x) + (t === "mai" ? "まい" : "だい");
   const right = make(n, type);
-  return { kind: "Counters · lesson 11", prompt: n + " " + { tsu: "個 (things)", nin: "人", mai: "枚", dai: "台" }[type], sub: "Count: " + label, answer: right,
-    options: opts(right, () => pick([make((n % 10) + 1, type), make(n, pick(["tsu", "nin", "mai", "dai"])), type === "nin" && n < 3 ? NUM.digits[n] + "にん" : type === "tsu" && n < 11 ? NUM.digits[n] + "つ" : make(rnd(10) + 1, type)])), key: "num" };
+  return { kind: "Counters · lesson 11", prompt: n + " " + label.split(" (")[0], sub: "How do you count these?" + (label.includes("(") ? " " + label.slice(label.indexOf("(")) : ""), answer: right,
+    options: opts(right, type === "nin" ? NUM.nin[n].split("／") : [], [make(n % 10 + 1, type), make(n, type === "mai" ? "dai" : "mai"), make((n + 8) % 10 + 1, type), make(n, type === "tsu" ? "nin" : "tsu")]), key: "num" };
+}
+// one-mistake variants of a number reading (sound changes learners mix up)
+const NUM_SWAPS = [["さんびゃく", "さんひゃく"], ["ろっぴゃく", "ろくひゃく"], ["はっぴゃく", "はちひゃく"], ["ひゃく", "びゃく"], ["さんぜん", "さんせん"], ["はっせん", "はちせん"], ["せん", "ぜん"], ["よん", "し"], ["きゅう", "く"],
+  ["いっぷん", "いちふん"], ["さんぷん", "さんふん"], ["よんぷん", "よんふん"], ["ろっぷん", "ろくふん"], ["はっぷん", "はちふん"], ["じゅっぷん", "じゅうふん"], ["にふん", "にぷん"], ["ごふん", "ごぷん"], ["ななふん", "ななぷん"], ["きゅうふん", "きゅうぷん"],
+  [/^よじ/, "よんじ"], [/^しちじ/, "ななじ"], [/^くじ/, "きゅうじ"], ["はん", "さんじゅう"], ["しがつ", "よんがつ"], ["しちがつ", "ななが" + "つ"], ["くがつ", "きゅうがつ"],
+  ["ついたち", "いちにち"], ["ふつか", "ににち"], ["みっか", "さんにち"], ["よっか", "よんにち"], ["いつか", "ごにち"], ["むいか", "ろくにち"], ["なのか", "ななにち"], ["ようか", "はちにち"], ["ここのか", "きゅうにち"], ["とおか", "じゅうにち"], ["はつか", "にじゅうにち"],
+  ["ようか", "よっか"], ["よっか", "ようか"], ["みっか", "むいか"], ["むいか", "みっか"], ["いつか", "いっか"], ["ここのか", "このか"],
+  ["ひとつ", "いちつ"], ["ふたつ", "につ"], ["みっつ", "さんつ"], ["よっつ", "よんつ"], ["いつつ", "ごつ"], ["むっつ", "ろくつ"], ["ななつ", "しちつ"], ["やっつ", "はちつ"], ["ここのつ", "きゅうつ"], ["とお", "じゅうつ"],
+  ["ひとり", "いちにん"], ["ふたり", "ににん"], ["よにん", "よんにん"], ["ひとり", "ひとにん"], ["ふたり", "ふたにん"], ["きゅうにん", "くにん"]];
+function numMutants(s) {
+  const out = [];
+  NUM_SWAPS.forEach(([a, b]) => { if (a instanceof RegExp) { if (a.test(s)) out.push(s.replace(a, b)); return; } let i = s.indexOf(a); while (i >= 0) { out.push(s.slice(0, i) + b + s.slice(i + a.length)); i = s.indexOf(a, i + 1); } });
+  return out;
 }
 
 // ---------- question generators ----------
-function vocabQ(v, pool) {
-  const others = pool.filter(x => x !== v && x.e !== v.e && x.k !== v.k);
-  const types = ["jp2en", "en2jp"]; if (v.j && /[一-鿿]/.test(v.j)) types.push("kanji2kana");
-  const t = pick(types), key = "v:" + v.k + "|" + v.e;
-  const dist = (f) => shuffle(uniq(shuffle(others).map(f).filter(Boolean))).slice(0, 3);
-  if (t === "jp2en") { const right = v.e; return { kind: "Vocabulary · meaning", prompt: vfuri(v), html: true, sub: "", answer: right, options: shuffle([right, ...dist(x => x.e !== right ? x.e : null)]), key }; }
-  if (t === "en2jp") {
-    const lab = x => x.k + (x.j ? "【" + x.j + "】" : ""), oh = {};
-    const opts = shuffle([v, ...shuffle(others).filter((x, i, a) => a.findIndex(y => lab(y) === lab(x)) === i).slice(0, 3)]);
-    opts.forEach(x => oh[lab(x)] = vfuri(x));
-    return { kind: "Vocabulary · Japanese word", prompt: v.e, sub: "Which word means this?", answer: lab(v), options: opts.map(lab), oh, key };
+// what kind of entry a word is, so wrong answers are always the same kind (a sentence never sits among single words)
+const isKata = s => /^[゠-ヿー［］～\s]+$/.test(s);
+function vkind(v) {
+  if (v._kind) return v._kind;
+  let c;
+  if (/[。？！?]/.test(v.k) || /\S\s+\S/.test(v.k.replace(/［[^］]*］/g, ""))) c = "phrase";
+  else if (/^～|～$/.test(v.k)) c = "affix";
+  else if (v.g) c = "verb";
+  else if (v.pos === "i") c = "iadj";
+  else if (/［な］/.test(v.k)) c = "naadj";
+  else if (/^(who|what|where|when|how|which|why|whose)\b/i.test(v.e)) c = "qword";
+  else if (/[0-9]/.test(v.j || "") || /^(one|two|three|four|five|six|seven|eight|nine|ten)\b/.test(v.e) && /つ$|り$|とお$/.test(v.k)) c = "num";
+  else if (/^(yes|no|oh|ah|well|um|er|hey|right|o\.?k)\b/i.test(v.e) && bare(v.k).length <= 4) c = "interj";
+  else c = "noun";
+  return (v._kind = c);
+}
+// English senses of a meaning, for spotting two options that would both be right
+const senses = e => e.toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g, "").split(/[,;\/]/).map(s => s.replace(/[.!?~]/g, "").replace(/^\s*(to|a|an|the)\s+/, "").trim()).filter(Boolean);
+const STOP = new Set(["a", "an", "the", "to", "of", "in", "on", "at", "and", "or", "one", "one's", "is", "it", "be", "for", "with", "this", "that", "do", "does", "you", "i", "my", "your", "e.g."]);
+const words = e => new Set(e.toLowerCase().replace(/\([^)]*\)/g, "").split(/[^a-z']+/).filter(w => w.length > 2 && !STOP.has(w)));
+function sameMeaning(a, b) {
+  if (a.e === b.e || a.k === b.k) return true;
+  const sa = senses(a.e), sb = senses(b.e);
+  if (sa.some(s => sb.includes(s))) return true;
+  const wa = words(a.e), wb = words(b.e); let shared = 0; wa.forEach(w => wb.has(w) && shared++);
+  return shared > 0 && (shared >= Math.min(wa.size, wb.size) || shared >= 2);
+}
+const bare = k => k.replace(/［[^］]*］|～|\s/g, "");
+// pick the 3 most confusable words: same kind first, then same script, similar length, same first sound, nearby lesson
+function similarWords(v, pool, avoid) {
+  const kind = vkind(v), kb = bare(v.k), kata = isKata(v.k);
+  const fallback = { affix: "noun", num: "noun", qword: "noun", interj: "noun", naadj: "iadj", iadj: "naadj", noun: "affix" }[kind];
+  const score = x => {
+    const xb = bare(x.k); let s = Math.random() * 2.5;
+    if (vkind(x) === kind) s += 10; else if (vkind(x) === fallback) s += 4; else if (kind === "phrase" || vkind(x) === "phrase" || kind === "verb" || vkind(x) === "verb") return -99;
+    if (isKata(x.k) === kata) s += 3;
+    const d = Math.abs(xb.length - kb.length); s += d === 0 ? 2 : d === 1 ? 1.5 : d <= 2 ? 0.7 : 0;
+    if (xb[0] === kb[0]) s += 1.5;
+    if (kind === "verb" && x.g === v.g) s += 0.8;
+    if (Math.abs(x.l - v.l) <= 2) s += 1;
+    if (avoid && avoid.has(x.k)) s -= 3;
+    return s;
+  };
+  const out = [];
+  for (const x of pool.map(x => [x, score(x)]).filter(a => a[1] > 0).sort((a, b) => b[1] - a[1]).map(a => a[0])) {
+    if (out.length === 3) break;
+    if (x === v || sameMeaning(x, v) || out.some(o => sameMeaning(o, x) || bare(o.k) === bare(x.k))) continue;
+    out.push(x);
   }
-  const kanjiOthers = others.filter(x => x.j && /[一-鿿]/.test(x.j));
-  const right = v.k;
-  return { kind: "Vocabulary · reading", prompt: v.j, sub: "How is this read? (" + v.e + ")", answer: right, options: shuffle([right, ...shuffle(uniq(kanjiOthers.map(x => x.k).filter(k => k !== right))).slice(0, 3)]), key };
+  return out;
+}
+// translation questions, both ways, in kana only (kanji have their own section)
+function vocabQ(v, pool, avoid, dir) {
+  const others = similarWords(v, pool.length >= 40 ? pool : VOCAB.filter(x => x.l <= Math.max(v.l, 6)), avoid);
+  if (others.length < 3) return null;
+  const t = dir || pick(["jp2en", "en2jp"]), key = "v:" + v.k + "|" + v.e;
+  if (t === "jp2en") return { kind: "Vocabulary · meaning", prompt: v.k, sub: "What does this mean?", answer: v.e, options: shuffle([v, ...others].map(x => x.e)), key, word: v };
+  return { kind: "Vocabulary · Japanese word", prompt: v.e, sub: "Which word means this?", answer: v.k, options: shuffle([v, ...others].map(x => x.k)), key, word: v };
 }
 function grammarQ(item, l) {
   const [q, a, w, e] = item;
@@ -237,7 +321,7 @@ function conjQ(maxL, pool) {
   if (!right || wrong.length < 3) return null;
   const options = shuffle([right, ...shuffle(wrong).slice(0, 3)]), oh = {};
   options.forEach(o => oh[o] = formFuri(o, src, vi.kana));
-  return { kind: "Verb forms", prompt: formFuri(src, src, vi.kana), html: true, sub: "Give the " + F.name + "  ·  " + vi.v.e, answer: right, options, oh, key: "c:" + vi.kana + F.f, note: "Group " + ["", "I", "II", "III"][vi.group] + " verb", explain: F.mk ? "" : ruleText(vi, src, F.f) };
+  return { kind: "Verb forms", prompt: formFuri(src, src, vi.kana), html: true, sub: "Give the " + F.name + "  ·  " + vi.v.e, answer: right, options, oh, key: "c:" + vi.kana + F.f, word: vi.v, note: "Group " + ["", "I", "II", "III"][vi.group] + " verb", explain: F.mk ? "" : ruleText(vi, src, F.f) };
 }
 // short explanation of how the form is made, shown after answering
 function ruleText(vi, src, f) {
@@ -277,7 +361,7 @@ function adjQ(maxL, pool) {
   const adjs = pool.map(adjInfo).filter(Boolean); if (!adjs.length) return null;
   const forms = ADJF.filter(f => f.l <= maxL); if (!forms.length) return null;
   const a = pick(adjs), F = pick(forms), right = adjForm(a, F.f);
-  return { kind: "Adjective forms", prompt: a.stem + (a.type === "na" ? "［な］" : ""), sub: "Give the " + F.name + "  ·  " + a.v.e, answer: right, options: shuffle([right, ...adjWrong(a, F.f, right)]), key: "a:" + a.stem + F.f, note: a.type === "na" ? "な-adjective" : "い-adjective" };
+  return { kind: "Adjective forms", prompt: a.stem + (a.type === "na" ? "［な］" : ""), sub: "Give the " + F.name + "  ·  " + a.v.e, answer: right, options: shuffle([right, ...adjWrong(a, F.f, right)]), key: "a:" + a.stem + F.f, word: a.v, note: a.type === "na" ? "な-adjective" : "い-adjective" };
 }
 
 // Build a quiz for a set of lessons
@@ -286,16 +370,22 @@ function buildQuiz(lessons, n, opt) {
   const pool = VOCAB.filter(v => lessons.includes(v.l));
   const poolAll = VOCAB.filter(v => v.l <= maxL);
   const items = lessons.flatMap(l => (gramOf(l) || { q: [] }).q.map(q => ({ q, l })));
-  const qs = [], seen = new Set();
+  const qs = [], seen = new Set(), usedWords = new Set();
   const weightMiss = opt.focus;
+  // each word is asked once per quiz, in one direction only (no "same word in reverse" later on)
+  const fresh = () => pool.filter(x => !usedWords.has(x.k) && !usedWords.has(x.e));
   let guard = 0;
   while (qs.length < n && guard++ < n * 40) {
     const r = Math.random();
     let q = null;
     if (opt.vocab && (!opt.grammar || r < 0.5)) {
-      let v;
-      if (weightMiss && Math.random() < 0.5) { const missed = pool.filter(x => store.miss["v:" + x.k + "|" + x.e]); v = missed.length ? pick(missed) : null; }
-      v = v || pick(pool); if (v) q = vocabQ(v, pool.length >= 8 ? pool : poolAll);
+      let v; const left = fresh();
+      if (!left.length) { if (!opt.grammar) break; continue; }
+      if (weightMiss && Math.random() < 0.5) { const missed = left.filter(x => store.miss["v:" + x.k + "|" + x.e]); v = missed.length ? pick(missed) : null; }
+      v = v || pick(left);
+      q = vocabQ(v, poolAll, usedWords);
+      if (!q) { usedWords.add(v.k); continue; }
+      usedWords.add(v.k); usedWords.add(v.e);
     } else if (opt.grammar) {
       const g = Math.random();
       if (g < 0.5 && items.length) {
@@ -303,13 +393,14 @@ function buildQuiz(lessons, n, opt) {
         if (weightMiss && Math.random() < 0.5) { const missed = items.filter(x => store.miss["g:" + x.q[0]]); it = missed.length ? pick(missed) : null; }
         it = it || pick(items); q = grammarQ(it.q, it.l);
       } else if (g < 0.65) q = orderQ(pick(lessons));
-      else if (g < 0.8) q = maxL >= 4 ? conjQ(maxL, poolAll) : numberQ(maxL);
-      else if (g < 0.9) q = maxL >= 8 ? adjQ(maxL, poolAll) : numberQ(maxL);
+      else if (g < 0.8) q = maxL >= 4 ? conjQ(maxL, poolAll.filter(v => !usedWords.has(v.k))) : numberQ(maxL);
+      else if (g < 0.9) q = maxL >= 8 ? adjQ(maxL, poolAll.filter(v => !usedWords.has(v.k))) : numberQ(maxL);
       else q = numberQ(pick(lessons.filter(l => l >= 3)) || maxL);
     }
     if (!q || !q.answer || seen.has(q.key + q.answer + q.prompt)) continue;
     if (q.options && (q.options.length < 2 || uniq(q.options).length !== q.options.length)) continue;
     seen.add(q.key + q.answer + q.prompt); qs.push(q);
+    if (q.word) { usedWords.add(q.word.k); usedWords.add(q.word.e); }
   }
   return qs;
 }
@@ -326,22 +417,53 @@ function kanjiQ(c, pool) {
   const d3 = (arr) => shuffle(uniq(arr.filter(Boolean))).slice(0, 3);
   if (t === "meaning") { const r = c.mean; return { kind: "Kanji · meaning", prompt: c.k, huge: true, sub: "What does this kanji mean?", answer: r, options: shuffle([r, ...d3(others.map(x => x.mean !== r ? x.mean : null))]), key }; }
   if (t === "meaning2k") return { kind: "Kanji · which kanji?", prompt: c.mean, sub: kRead(c) ? "Reading: " + kRead(c) : "", answer: c.k, options: shuffle([c.k, ...d3(others.map(x => x.k))]), key, bigopts: true };
-  if (t === "reading") { const r = kRead(c); return { kind: "Kanji · readings", prompt: c.k, huge: true, sub: "Which readings belong to this kanji?", answer: r, options: shuffle([r, ...d3(others.map(x => kRead(x) !== r ? kRead(x) : null))]), key }; }
+  if (t === "reading") {
+    // one reading per option, same script as the right one (kun = hiragana, on = katakana)
+    const mine = [...(c.kun || []), ...(c.on || [])];
+    const r = pick(mine), isOn = (c.on || []).includes(r);
+    const cand = others.flatMap(x => isOn ? x.on || [] : x.kun || []).filter(x => !mine.includes(x));
+    return { kind: "Kanji · reading", prompt: c.k, huge: true, sub: "Which of these is a reading of this kanji?", answer: r, options: shuffle([r, ...d3(cand)]), key };
+  }
   const w = pick(words);
   const allWords = others.flatMap(x => x.words || []).filter(x => x[0] && x[1]);
-  if (t === "wordMeaning" && w[2]) return { kind: "Kanji word · meaning", prompt: furi(w[0], w[1]), html: true, sub: "What does this word mean?", answer: w[2], options: shuffle([w[2], ...d3(allWords.map(x => x[2] !== w[2] ? x[2] : null))]), key: key + w[0] };
-  return { kind: "Kanji word · reading", prompt: w[0], sub: w[2] ? "Meaning: " + w[2] : "How is this word read?", answer: w[1], options: shuffle([w[1], ...d3(allWords.map(x => x[1] !== w[1] ? x[1] : null))]), key: key + w[0] };
+  if (t === "wordMeaning" && w[2]) return { kind: "Kanji word · meaning", prompt: furi(w[0], w[1]), html: true, sub: "What does this word mean?", answer: w[2], options: shuffle([w[2], ...d3(allWords.map(x => x[2] !== w[2] && !sameMeaning({ e: x[2], k: x[1] }, { e: w[2], k: w[1] }) ? x[2] : null))]), key: key + w[0] };
+  // reading of a word: near-miss readings (voicing, small っ, long vowels) so you have to really know it
+  const valid = new Set((c.words || []).filter(x => x[0] === w[0]).map(x => x[1]));
+  const near = shuffle(uniq(kanaMutants(w[1]))).filter(x => !valid.has(x));
+  const sameLen = shuffle(allWords.filter(x => x[1] && Math.abs(x[1].length - w[1].length) <= 1 && !valid.has(x[1])).map(x => x[1]));
+  const opts = uniq([...near.slice(0, 3), ...sameLen]).filter(x => x !== w[1]).slice(0, 3);
+  return { kind: "Kanji word · reading", prompt: w[0], sub: w[2] ? "Meaning: " + w[2] : "How is this word read?", answer: w[1], options: shuffle([w[1], ...opts]), key: key + w[0] };
+}
+// small changes learners get wrong in readings
+const DAK = { か: "が", き: "ぎ", く: "ぐ", け: "げ", こ: "ご", さ: "ざ", し: "じ", す: "ず", せ: "ぜ", そ: "ぞ", た: "だ", ち: "ぢ", つ: "づ", て: "で", と: "ど", は: "ば", ひ: "び", ふ: "ぶ", へ: "べ", ほ: "ぼ" };
+const UNDAK = Object.fromEntries(Object.entries(DAK).map(([a, b]) => [b, a]));
+function kanaMutants(s) {
+  const out = [], ch = [...s];
+  ch.forEach((c, i) => {
+    const rep = x => out.push(ch.slice(0, i).join("") + x + ch.slice(i + 1).join(""));
+    if (DAK[c] && c !== "ち" && c !== "つ") rep(DAK[c]);
+    if (UNDAK[c] && c !== "ぢ" && c !== "づ") rep(UNDAK[c]);
+    if (c === "っ") rep(""), rep("つ");
+    if (c === "う" && i > 0 && /[おこそとのほもよろょごぞどぼぽ]/.test(ch[i - 1])) rep("");
+    if (c === "ゅ") rep("ょ"); if (c === "ょ") rep("ゅ");
+    if (/[ゅょ]/.test(c) && ch[i + 1] !== "う") rep(c + "う");
+    if (i > 0 && i < ch.length - 1 && /[かきくけこさしすせそたちつてとぱぴぷぺぽ]/.test(c) && /[いきくちつ]/.test(ch[i - 1]) && ch[i - 1] !== "っ") out.push(ch.slice(0, i - 1).join("") + "っ" + ch.slice(i).join(""));
+  });
+  return out.filter(x => x && x !== s && !/^[っゃゅょ]/.test(x));
 }
 function buildKanjiQuiz(cards, n, opt) {
   const pool = cards.length >= 6 ? cards : KANJI.cards.slice(0, Math.max(12, cards.length));
-  const qs = [], seen = new Set(); let guard = 0;
+  const qs = [], seen = new Set(); let guard = 0, used = new Set(), last = null;
   while (qs.length < n && guard++ < n * 30) {
+    // every kanji once before any kanji comes back (and never twice in a row)
+    if (cards.every(x => used.has(x.id))) used = new Set();
+    const left = cards.filter(x => !used.has(x.id) && (cards.length < 2 || x.id !== last));
     let c;
-    if (opt.focus && Math.random() < 0.5) { const m = cards.filter(x => Object.keys(store.miss).some(k => k.startsWith("k:" + x.id))); c = m.length ? pick(m) : null; }
-    c = c || pick(cards);
+    if (opt.focus && Math.random() < 0.5) { const m = left.filter(x => Object.keys(store.miss).some(k => k.startsWith("k:" + x.id))); c = m.length ? pick(m) : null; }
+    c = c || pick(left.length ? left : cards);
     let q = opt.write && Math.random() < 0.25 ? { kind: "Kanji · write it", type: "write", card: c, prompt: c.mean, sub: (kRead(c) ? "Reading: " + kRead(c) + " · " : "") + "Write the kanji, then check.", answer: c.k, key: "w:" + c.id } : kanjiQ(c, pool);
-    if (!q || seen.has(q.key + q.prompt) || (q.options && uniq(q.options).length < 2)) continue;
-    seen.add(q.key + q.prompt); qs.push(q);
+    if (!q || seen.has(q.key + q.prompt) || (q.options && (q.options.length < 3 || uniq(q.options).length !== q.options.length))) continue;
+    seen.add(q.key + q.prompt); qs.push(q); used.add(c.id); last = c.id;
   }
   return qs;
 }
@@ -533,7 +655,7 @@ function lessonView(l) {
   } else if (lessonTab === "grammar") {
     body = g.pts.map(p => `<div class="card"><h3>${ruby(p.p)}</h3><div>${ruby(p.e)}</div>${p.x.map(x => `<div class="ex"><div class="jp">${ruby(x[0])}</div><div class="muted small">${esc(x[1])}</div></div>`).join("")}</div>`).join("");
   } else {
-    body = `<div class="card"><h3>Lesson ${l} quiz</h3><p class="muted">Every quiz is freshly generated: word meanings and readings, grammar fill-ins, sentence ordering, verb and adjective forms, numbers. Repeat as often as you like.</p>
+    body = `<div class="card"><h3>Lesson ${l} quiz</h3><p class="muted">Every quiz is freshly generated: word translations both ways (each word once per quiz), grammar fill-ins, sentence ordering, verb and adjective forms, numbers. Repeat as often as you like.</p>
       <label class="field"><span>Questions</span><select id="qn"><option>10</option><option selected>15</option><option>20</option><option>30</option></select></label>
       <label class="chk"><input type="checkbox" id="qv" checked> Vocabulary</label><label class="chk"><input type="checkbox" id="qg" checked> Grammar</label>
       <label class="chk"><input type="checkbox" id="qf"> Focus on my mistakes</label>
@@ -568,22 +690,143 @@ function lessonView(l) {
     });
   }
 }
+// ---------- answer checking for typed flashcards ----------
+const ROMA = ("a あ i い u う e え o お ka か ki き ku く ke け ko こ sa さ shi し si し su す se せ so そ ta た chi ち ti ち tsu つ tu つ te て to と na な ni に nu ぬ ne ね no の ha は hi ひ fu ふ hu ふ he へ ho ほ " +
+  "ma ま mi み mu む me め mo も ya や yu ゆ yo よ ra ら ri り ru る re れ ro ろ wa わ wo を ga が gi ぎ gu ぐ ge げ go ご za ざ ji じ zi じ zu ず ze ぜ zo ぞ da だ di ぢ du づ de で do ど " +
+  "ba ば bi び bu ぶ be べ bo ぼ pa ぱ pi ぴ pu ぷ pe ぺ po ぽ kya きゃ kyu きゅ kyo きょ sha しゃ shu しゅ sho しょ sya しゃ syu しゅ syo しょ cha ちゃ chu ちゅ cho ちょ tya ちゃ tyu ちゅ tyo ちょ " +
+  "nya にゃ nyu にゅ nyo にょ hya ひゃ hyu ひゅ hyo ひょ mya みゃ myu みゅ myo みょ rya りゃ ryu りゅ ryo りょ gya ぎゃ gyu ぎゅ gyo ぎょ ja じゃ ju じゅ jo じょ jya じゃ jyu じゅ jyo じょ " +
+  "bya びゃ byu びゅ byo びょ pya ぴゃ pyu ぴゅ pyo ぴょ fa ふぁ fi ふぃ fe ふぇ fo ふぉ she しぇ je じぇ che ちぇ wi うぃ we うぇ di でぃ").split(" ");
+const R2K = {}; for (let i = 0; i < ROMA.length; i += 2) if (!R2K[ROMA[i]]) R2K[ROMA[i]] = ROMA[i + 1];
+function romaji2kana(s) {
+  s = s.toLowerCase(); let out = "", i = 0;
+  while (i < s.length) {
+    const c = s[i], n = s[i + 1];
+    if (c === "n" && (n === "n" || n === "'")) { out += "ん"; i += 2; continue; }
+    if (c === "n" && (!n || !/[aiueoy]/.test(n))) { out += "ん"; i++; continue; }
+    if (c === n && /[bcdfghjkmpqrstvwxyz]/.test(c)) { out += "っ"; i++; continue; }
+    if (c === "-") { out += "ー"; i++; continue; }
+    let hit = false;
+    for (const L of [3, 2, 1]) { const k = R2K[s.substr(i, L)]; if (k) { out += k; i += L; hit = true; break; } }
+    if (!hit) { out += c; i++; }
+  }
+  return out;
+}
+const VOWEL = {}; for (let i = 0; i < ROMA.length; i += 2) { const k = ROMA[i + 1]; VOWEL[k.slice(-1)] = VOWEL[k.slice(-1)] || { a: "あ", i: "い", u: "う", e: "え", o: "お" }[ROMA[i].slice(-1)]; }
+const kata2hira = s => s.replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+// compare kana: hiragana = katakana, long mark ー = the vowel it stretches, no spaces/punctuation
+function normJP(s) {
+  s = kata2hira(String(s).replace(/\s|[～〜~。、，,.？?！!・「」…]/g, ""));
+  return s.replace(/ー/g, (m, i) => VOWEL[s[i - 1]] || "");
+}
+function jpForms(v) {
+  const out = new Set();
+  [v.k, v.j].filter(Boolean).forEach((str, si) => [str, ...str.split(si ? /[／、]/ : "／")].forEach(part => {
+    const base = part.replace(/（[^）]*）/g, "");
+    [base.replace(/［[^］]*］/g, ""), base.replace(/[［］]/g, "")].forEach(x => out.add(normJP(x)));
+    (part.match(/（([^）]*)）/g) || []).forEach(p => out.add(normJP(p.slice(1, -1))));
+  }));
+  out.delete(""); return out;
+}
+const enNorm = s => String(s).toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g, " ").replace(/[^a-z0-9' ]/g, " ").replace(/^\s*(to|a|an|the)\s+/, "").replace(/\s+/g, " ").trim();
+function lev(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+function checkEN(input, e) {
+  const x = enNorm(input); if (!x) return false;
+  const opts = uniq([enNorm(e), ...e.split(/[,;\/]/).map(enNorm)]).filter(Boolean);
+  return opts.some(o => o === x || (o.length >= 5 && lev(o, x) <= (o.length >= 10 ? 2 : 1)));
+}
+function checkJP(input, forms) {
+  const raw = String(input).trim(); if (!raw) return { ok: false };
+  const x = normJP(/[a-z]/i.test(raw) ? romaji2kana(raw.replace(/\s+/g, "")) : raw);
+  if (forms.has(x)) return { ok: true };
+  const loose = s => s.replace(/っ/g, "").replace(/([おこそとのほもよろごぞどぼぽょ])う/g, "$1").replace(/(.)\1/g, "$1");
+  const close = [...forms].some(f => loose(f) === loose(x));
+  return { ok: false, close };
+}
+
+// ---------- flashcards: random direction, flip or type, then go over the misses ----------
 function flashcards(list, title, back, kanjiMode) {
-  let order = shuffle(list), i = 0, flipped = false;
-  const draw = () => {
-    const v = order[i];
-    // word cards are kana only (kanji are learned separately); kanji cards keep the reading hidden until flipped
-    const front = kanjiMode ? `<span style="font-family:'Klee One',serif;font-size:64px">${esc(v.j)}</span>` : esc(v.k);
-    view(`<main><div class="wrap"><div class="qmeta"><span>${esc(title)} · flashcards</span><span>${i + 1} / ${order.length}</span></div>
-     <button class="qcard flip${flipped ? " back" : ""}" id="fc" style="width:100%;min-height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center">
-      <div style="font-size:34px;font-weight:700;line-height:1.7">${front}</div>${kanjiMode ? `<div class="muted" style="font-size:20px">${flipped ? esc(v.k) : "&nbsp;"}</div>` : ""}<div style="font-size:19px">${flipped ? esc(v.e) : '<span class="muted">Tap to flip</span>'}</div></button>
-     <div class="row" style="margin-top:12px;justify-content:space-between"><button class="btn ghost" id="prev">Previous</button><button class="btn ghost" id="exit">Close</button><button class="btn" id="nxt">Next</button></div></div></main>`);
-    $("#fc").onclick = () => { flipped = !flipped; draw(); };
-    $("#nxt").onclick = () => { i = (i + 1) % order.length; flipped = false; draw(); };
-    $("#prev").onclick = () => { i = (i - 1 + order.length) % order.length; flipped = false; draw(); };
-    $("#exit").onclick = back;
+  if (!list.length) return;
+  const mk = l => shuffle(l).map(v => ({ v, dir: Math.random() < 0.5 ? "jp" : "en" }));
+  let deck = mk(list), i = 0, flipped = false, res = [], checked = null, given = "";
+  const mode = () => store.fcMode === "type" ? "type" : "flip";
+  const restart = l => { deck = mk(l); i = 0; flipped = false; res = []; checked = null; given = ""; draw(); };
+  const big = s => `<span style="font-family:'Klee One',serif;font-size:72px;line-height:1.2">${esc(s)}</span>`;
+  const faces = c => {
+    const v = c.v;
+    if (kanjiMode) return c.dir === "jp"
+      ? { front: big(v.j), back: `<div style="font-size:22px">${esc(v.k)}</div><div>${esc(v.e)}</div>`, ask: "Type the meaning (or a reading)", plainAns: v.e + "  ·  " + v.k }
+      : { front: esc(v.e), back: big(v.j) + `<div class="muted">${esc(v.k)}</div>`, ask: "Type the kanji (or its reading)", plainAns: v.j + "  ·  " + v.k };
+    return c.dir === "jp"
+      ? { front: esc(v.k), back: esc(v.e), ask: "Type the English meaning", plainAns: v.e }
+      : { front: esc(v.e), back: esc(v.k), ask: "Type it in Japanese (kana or romaji)", plainAns: v.k };
   };
-  if (order.length) draw();
+  const judge = (c, txt) => {
+    const v = c.v;
+    if (kanjiMode) {
+      const rd = new Set(String(v.k).split("・").map(r => normJP(r.replace(/[().]/g, ""))).filter(Boolean));
+      const ok = checkJP(txt, rd).ok || (c.dir === "jp" ? checkEN(txt, v.e) : txt.includes(v.j));
+      return { ok };
+    }
+    // the same word can appear in two lessons with different glosses (おしえます: teach / tell): accept any of them
+    const twins = VOCAB.filter(x => x === v || (c.dir === "jp" ? bare(x.k) === bare(v.k) : enNorm(x.e) === enNorm(v.e)));
+    if (c.dir === "jp") return { ok: twins.some(x => checkEN(txt, x.e)) };
+    const forms = new Set(); twins.forEach(x => jpForms(x).forEach(f => forms.add(f)));
+    return checkJP(txt, forms);
+  };
+  const record = ok => { const c = deck[i]; res.push({ c, ok, given }); if (!kanjiMode) markMiss("v:" + c.v.k + "|" + c.v.e, ok); save(); };
+  const next = () => { i++; flipped = false; checked = null; given = ""; i >= deck.length ? summary() : draw(); };
+  function draw() {
+    const c = deck[i], f = faces(c), m = mode();
+    const head = `<div class="qtop"><button class="xbtn" id="exit" aria-label="Close flashcards">✕</button><div class="bar qbar"><i style="width:${i / deck.length * 100}%"></i></div><span class="muted small">${i + 1}/${deck.length}</span></div>
+      <div class="seg" style="position:static;margin:8px 0 12px"><button data-m="flip" class="${m === "flip" ? "on" : ""}">Flip cards</button><button data-m="type" class="${m === "type" ? "on" : ""}">Type answers</button></div>`;
+    const showBack = m === "flip" ? flipped : !!checked;
+    let below = "";
+    if (m === "flip") below = flipped ? `<div class="row" style="margin-top:12px"><button class="btn red" id="no" style="flex:1">✕ Didn’t know</button><button class="btn" id="yes" style="flex:1">✓ Knew it</button></div>`
+      : `<p class="muted small" style="text-align:center;margin-top:10px">Think of the answer, then tap the card.</p>`;
+    else if (!checked) below = `<form id="tf" style="margin-top:12px" autocomplete="off"><input class="ans" id="ti" lang="${c.dir === "jp" && !kanjiMode ? "en" : "ja"}" placeholder="${esc(f.ask)}" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+        <div class="row" style="margin-top:10px"><button type="button" class="btn ghost" id="idk" style="flex:1">I don’t know</button><button class="btn" style="flex:1">Check</button></div></form>`;
+    else below = `<div class="fb ${checked.ok ? "ok" : "bad"}"><b>${checked.ok ? pick(PRAISE) : checked.close ? "Almost! Check long vowels and small っ." : "Not quite."}</b>
+        ${given ? `<div class="small">You wrote: ${esc(given)}</div>` : ""}${checked.ok ? "" : `<div>Answer: <b>${esc(f.plainAns)}</b></div>`}</div>
+        <div class="row" style="margin-top:10px">${checked.ok ? "" : `<button class="btn ghost" id="mine" style="flex:1">I was right</button>`}<button class="btn" id="nx" style="flex:1">${i + 1 >= deck.length ? "See results" : "Next"}</button></div>`;
+    view(`<main class="quizmain"><div class="wrap">${head}
+      <button class="qcard flip${showBack ? " back" : ""}" id="fc" style="width:100%;min-height:230px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center">
+       <div class="small muted">${c.dir === "jp" ? (kanjiMode ? "Kanji → meaning" : "Japanese → English") : (kanjiMode ? "Meaning → kanji" : "English → Japanese")}</div>
+       <div style="font-size:32px;font-weight:700;line-height:1.5">${f.front}</div>
+       <div style="font-size:20px;min-height:1.6em">${showBack ? f.back : m === "flip" ? '<span class="muted">Tap to flip</span>' : ""}</div></button>${below}</div></main>`, title, true);
+    document.body.classList.add("inquiz");
+    $("#exit").onclick = () => { if (res.length) return summary(); document.body.classList.remove("inquiz"); back(); };
+    document.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { store.fcMode = b.dataset.m; save(); restart(list); });
+    if (m === "flip") {
+      $("#fc").onclick = () => { if (!flipped) sfx("tap"); flipped = true; draw(); };
+      if (flipped) { $("#yes").onclick = () => { sfx("ok"); record(true); next(); }; $("#no").onclick = () => { sfx("bad"); record(false); next(); }; }
+    } else if (!checked) {
+      $("#ti").focus();
+      $("#tf").onsubmit = ev => { ev.preventDefault(); given = $("#ti").value.trim(); if (!given) return; checked = judge(c, given); sfx(checked.ok ? "ok" : "bad"); record(checked.ok); draw(); };
+      $("#idk").onclick = () => { given = ""; checked = { ok: false }; sfx("bad"); record(false); draw(); };
+    } else {
+      $("#nx").onclick = next; $("#nx").focus();
+      if ($("#mine")) $("#mine").onclick = () => { const r = res[res.length - 1]; r.ok = true; if (!kanjiMode) markMiss("v:" + c.v.k + "|" + c.v.e, true); save(); next(); };
+    }
+  }
+  function summary() {
+    document.body.classList.remove("inquiz");
+    const miss = res.filter(r => !r.ok), good = res.length - miss.length;
+    const pct = res.length ? Math.round(good / res.length * 100) : 0;
+    view(`<main><div class="wrap"><div class="card result pop-in"><div class="restitle">${pct === 100 ? "Perfect!" : pct >= 80 ? "Great work!" : "Keep going!"}</div><div class="muted">${esc(title)} · flashcards</div>
+      <div class="stats"><div class="stat g"><span>Knew</span><b>${good}</b><small>of ${res.length}</small></div><div class="stat b"><span>Accuracy</span><b>${pct}%</b></div><div class="stat y"><span>To review</span><b>${miss.length}</b></div></div>
+      <div class="row" style="justify-content:center;margin-top:16px">${miss.length ? `<button class="btn" id="redo">Practise my ${miss.length} mistake${miss.length > 1 ? "s" : ""}</button>` : ""}<button class="btn ${miss.length ? "ghost" : ""}" id="all">New round (all cards)</button><button class="btn ghost" id="done">Done</button></div></div>
+      ${miss.length ? `<h3 style="margin:18px 0 10px">Your mistakes</h3><div class="misslist">${miss.map(r => { const f = faces(r.c); return `<div class="card"><div style="font-size:20px">${f.front}</div><div>→ <b>${esc(f.plainAns)}</b></div>${r.given ? `<div class="small muted">You wrote: ${esc(r.given)}</div>` : ""}</div>`; }).join("")}</div>` : ""}</div></main>`, "Results", true);
+    if (res.length) { sfx("done"); if (pct >= 80) confetti(); }
+    if ($("#redo")) $("#redo").onclick = () => restart(uniq(miss.map(r => r.c.v)));
+    $("#all").onclick = () => restart(list);
+    $("#done").onclick = back;
+  }
+  draw();
 }
 function reviseView() {
   const r = store.rev || { upto: 5, from: 1, n: 30, vocab: true, grammar: true, focus: true };
@@ -684,4 +927,5 @@ function route(force) {
 window.addEventListener("hashchange", () => { lessonTab = /^lesson-/.test(location.hash.slice(1)) ? lessonTab : "vocab"; route(); });
 document.querySelectorAll("nav.tabs a").forEach(a => a.addEventListener("click", () => { if (location.hash === a.getAttribute("href")) route(); }));
 route();
+if (/[?&]debug\b/.test(location.search)) window._dbg = { buildQuiz, buildKanjiQuiz, vocabQ, numberQ, adjQ, conjQ, furi, vkind, sameMeaning, checkJP, checkEN, jpForms, romaji2kana, normJP, VOCAB, KANJI, GRAMMAR, plain };
 }

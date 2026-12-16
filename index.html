@@ -110,6 +110,8 @@ body.inquiz nav.tabs{display:none}body.inquiz{padding-bottom:190px}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0 4px}
 .stat{border:2px solid;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;align-items:center;padding-bottom:8px}
 .stat span{display:block;width:100%;color:#fff;font-size:12px;font-weight:700;padding:4px 0;margin-bottom:6px}.stat b{font-size:26px;line-height:1.1}.stat small{color:var(--mute)}
+.ans{width:100%;padding:12px 14px;border:2px solid var(--line);border-radius:14px;font-size:20px;background:var(--card);min-height:52px}.ans:focus{outline:none;border-color:var(--blue)}
+.fb{margin-top:12px;border-radius:14px;padding:12px 14px;font-size:17px}.fb.ok{background:var(--oksoft);color:var(--oktext)}.fb.bad{background:var(--badsoft);color:var(--badtext)}.fb b{font-size:18px}
 .stat.g{border-color:#58cc02}.stat.g span{background:#58cc02}.stat.b{border-color:#1cb0f6}.stat.b span{background:#1cb0f6}.stat.y{border-color:#ffc800}.stat.y span{background:#ffc800}
 .confetti{position:fixed;inset:0;pointer-events:none;z-index:40}
 .qcard.flip{transition:transform .25s}.qcard.flip.back{animation:flipin .3s}@keyframes flipin{from{transform:rotateY(80deg)}}

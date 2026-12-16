@@ -46,7 +46,7 @@ window.VOCAB = [
 [4,"まいにち","毎日","every day"],[4,"げつようび","月曜日","Monday"],[4,"かようび","火曜日","Tuesday"],[4,"すいようび","水曜日","Wednesday"],[4,"もくようび","木曜日","Thursday"],
 [4,"きんようび","金曜日","Friday"],[4,"どようび","土曜日","Saturday"],[4,"にちようび","日曜日","Sunday"],[4,"なんようび","何曜日","what day of the week"],
 [4,"ばんごう","番号","number"],[4,"なんばん","何番","what number"],[4,"～から","","from ~"],[4,"～まで","","up to ~, until ~"],[4,"～と ～","","and (connects nouns)"],
-[4,"そちら","","your place"],[4,"たいへんですね。","大変ですね。","That's tough, isn't it?"],[4,"えーと","","well, let me see"],[4,"104","","directory assistance"],
+[4,"そちら","","your place"],[4,"たいへんですね。","大変ですね。","That's tough, isn't it?"],[4,"えーと","","well, let me see"],[4,"いちれいよん","104","directory assistance (104)"],
 [4,"おねがいします。","お願いします。","Please. (lit. I ask a favour)"],[4,"かしこまりました。","","Certainly (sir/madam)."],[4,"おといあわせの ばんごう","お問い合わせの 番号","the number being inquired about"],
 [4,"［どうも］ ありがとう ございました。","","Thank you very much."],[4,"ニューヨーク","","New York"],[4,"ペキン","北京","Beijing"],[4,"ロンドン","","London"],[4,"バンコク","","Bangkok"],[4,"ロサンゼルス","","Los Angeles"],
 
@@ -204,7 +204,7 @@ window.VOCAB = [
 [17,"あぶない","危ない","dangerous","i"],[17,"もんだい","問題","question, problem, trouble"],[17,"こたえ","答え","answer"],[17,"きんえん","禁煙","no smoking"],
 [17,"［けんこう］ほけんしょう","［健康］保険証","[health] insurance card"],[17,"かぜ","","cold, flu"],[17,"ねつ","熱","fever"],[17,"びょうき","病気","illness, disease"],
 [17,"くすり","薬","medicine"],[17,"［お］ふろ","","bath"],[17,"うわぎ","上着","jacket, outerwear"],[17,"したぎ","下着","underwear"],[17,"せんせい","先生","doctor (addressing a doctor)"],
-[17,"2、3にち","2、3日","a few days"],[17,"～までに","","before ~, by ~ (time limit)"],[17,"ですから","","therefore, so"],[17,"どう しましたか。","","What's the matter?"],
+[17,"に、さんにち","2、3日","a few days"],[17,"～までに","","before ~, by ~ (time limit)"],[17,"ですから","","therefore, so"],[17,"どう しましたか。","","What's the matter?"],
 [17,"［～が］ いたいです。","［～が］ 痛いです。","(I) have a pain [in my ~]."],[17,"のど","","throat"],[17,"おだいじに。","お大事に。","Take care of yourself. (to someone ill)"],
 
 [18,"できます","","be able to, can",2],[18,"あらいます","洗います","wash",1],[18,"ひきます","弾きます","play (stringed instrument, piano)",1],[18,"うたいます","歌います","sing",1],
