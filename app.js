@@ -572,8 +572,8 @@ function flashcards(list, title, back, kanjiMode) {
   let order = shuffle(list), i = 0, flipped = false;
   const draw = () => {
     const v = order[i];
-    // word cards show furigana on the front; kanji cards keep the reading hidden until flipped
-    const front = kanjiMode ? `<span style="font-family:'Klee One',serif;font-size:64px">${esc(v.j)}</span>` : vfuri(v);
+    // word cards are kana only (kanji are learned separately); kanji cards keep the reading hidden until flipped
+    const front = kanjiMode ? `<span style="font-family:'Klee One',serif;font-size:64px">${esc(v.j)}</span>` : esc(v.k);
     view(`<main><div class="wrap"><div class="qmeta"><span>${esc(title)} · flashcards</span><span>${i + 1} / ${order.length}</span></div>
      <button class="qcard flip${flipped ? " back" : ""}" id="fc" style="width:100%;min-height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center">
       <div style="font-size:34px;font-weight:700;line-height:1.7">${front}</div>${kanjiMode ? `<div class="muted" style="font-size:20px">${flipped ? esc(v.k) : "&nbsp;"}</div>` : ""}<div style="font-size:19px">${flipped ? esc(v.e) : '<span class="muted">Tap to flip</span>'}</div></button>
